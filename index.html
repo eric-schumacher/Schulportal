@@ -1849,6 +1849,8 @@
       height: 42px;
     }
 
+    .tracking-table th.absence-category-heading { font-weight: 400; }
+
     .tracking-row button {
       min-height: 28px;
       padding: 3px 8px;
@@ -8028,7 +8030,7 @@
         const groupHeads = groups.map(({ course: groupCourse, categories }) =>
           `<th colspan="${categories.length}">${escapeHtml(groupCourse.name)}</th>`).join("");
         const subHeads = groups.flatMap(({ categories }) =>
-          categories.map(({ label }) => `<th>${escapeHtml(label)}</th>`)).join("");
+          categories.map(({ label }) => `<th class="absence-category-heading">${escapeHtml(label)}</th>`)).join("");
         const colspan = 1 + groups.reduce((sum, group) => sum + group.categories.length, 0);
 
         $("#mainContent").innerHTML = `
@@ -8473,7 +8475,7 @@
           return `
             <div class="data-line">
               <span class="muted">${formatDate(column.date)}</span>
-              <span><strong>${escapeHtml(column.title)}</strong> · ${escapeHtml(raw)} ${parsed != null && !Number.isNaN(parsed) ? `<span class="muted">(${decimal(parsed)})</span>` : ""}</span>
+              <span>${escapeHtml(column.title)} · ${escapeHtml(raw)} ${parsed != null && !Number.isNaN(parsed) ? `<span class="muted">(${decimal(parsed)})</span>` : ""}</span>
             </div>
           `;
         }).join("");
