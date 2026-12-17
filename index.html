@@ -1448,6 +1448,14 @@
       gap: 10px;
     }
 
+    .tracking-form, .tracking-modal-edit { container-type: inline-size; }
+    .tracking-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:12px; }
+    .tracking-fields label { display:grid; gap:4px; min-width:0; }
+    .tracking-fields input { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
+    @container (max-width:380px) { .tracking-fields { grid-template-columns:minmax(0,1fr); } }
+    .tracking-category-table { overflow-x:auto; }
+    .tracking-category-table > .mark-row { grid-template-columns: minmax(115px,1fr) repeat(var(--absence-cols), minmax(70px,1fr)); }
+    .tracking-category-table > .mark-row.head > span { overflow-wrap:anywhere; }
     .form-grid .full {
       grid-column: 1 / -1;
     }
@@ -3853,6 +3861,7 @@
       </main>
     </div>
     <div id="courseMenu" class="context-menu hidden">
+      <button type="button" data-course-action="settings">Einstellungen</button>
       <button type="button" data-course-action="rename">Kursname ändern</button>
       <button type="button" data-course-action="link">Kopplung ändern</button>
       <button type="button" data-course-action="learn-names">Namen lernen</button>
@@ -3881,10 +3890,14 @@
     <div id="courseModal" class="modal-backdrop hidden">
       <section class="modal">
         <header>
-          <span>Neuer Kurs</span>
+          <span id="courseModalTitle">Neuer Kurs</span>
           <button type="button" class="icon" id="closeCourseModalBtn">x</button>
         </header>
         <form class="inside stack" id="courseForm">
+          <label id="courseDisplayNameField" class="hidden">
+            Kursname
+            <input id="courseDisplayNameInput" autocomplete="off" disabled>
+          </label>
           <label>
             Klasse
             <input id="courseNameInput" required autocomplete="off" placeholder="z. B. 7a">
@@ -3970,7 +3983,17 @@
               <option value="points">0–15 Punkte</option>
             </select>
           </label>
-          <button type="submit" class="primary">Kurs erstellen</button>
+          <label class="checkbox-row">
+            <input type="checkbox" id="courseFeedbackGrade">
+            Kurzrückmeldungen als sonstige Leistung bewerten
+          </label>
+          <p class="muted hidden" id="courseFeedbackGradeHelp">Pro Halbjahr zählt der Durchschnitt der Daumen als eine sonstige Leistung. Sehr positiv entspricht 1 bzw. 15 Punkten, sehr negativ 6 bzw. 0 Punkten.</p>
+          <fieldset id="courseAbsenceSettings">
+            <legend>Versäumniskategorien</legend>
+            <div class="stack" id="courseAbsenceRows"></div>
+            <button type="button" id="addCourseAbsenceCategory">Kategorie hinzufügen</button>
+          </fieldset>
+          <button type="submit" class="primary" id="courseFormSubmit">Kurs erstellen</button>
         </form>
       </section>
     </div>
@@ -4883,13 +4906,14 @@
       }
 
       function isSportCourse(course) {
-        return normalizeText(course?.subject).toLowerCase() === "sport" || normalizeText(course?.name).toLowerCase().includes("sport");
+        const subject = normalizeText(course?.subject).toLowerCase();
+        return subject ? subject === "sport" : normalizeText(course?.name).toLowerCase().includes("sport");
       }
 
       function isMathCourse(course) {
         const subject = normalizeText(course?.subject).toLowerCase();
         const name = normalizeText(course?.name).toLowerCase();
-        return subject === "mathematik" || name.includes("mathe") || name.includes("mathematik");
+        return subject ? subject === "mathematik" : name.includes("mathe");
       }
 
       function courseHasClasswork(course) {
@@ -4925,6 +4949,20 @@
         };
       }
 
+      function absenceCategories(course) {
+        const labels = absenceLabels(course || {});
+        const saved = course?.absenceCategories || [];
+        return [
+          { id: "homeworkMissing", label: labels.homeworkLong, active: true },
+          { id: "materialMissing", label: labels.materialLong, active: true }
+        ].map((item) => saved.find(({ id }) => id === item.id) || item)
+          .concat(saved.filter(({ id }) => /^absence_[\w]+$/.test(id)));
+      }
+
+      function activeAbsenceCategories(course, values) {
+        return absenceCategories(course).filter(({ id, active }) => active || values?.[id]?.length);
+      }
+
       const epoThumbOptions = [
         { value: -2, icon: "👎👎", label: "sehr negativ", tone: "negative" },
         { value: -1, icon: "👎", label: "negativ", tone: "negative" },
@@ -4935,7 +4973,7 @@
 
       function epoCategoriesForCourse(course) {
         if (isSportCourse(course)) return ["Verhalten", "Mitarbeit", "Auf-/Abbau"];
-        if (isMathCourse(course)) return ["Verhalten", "Mitarbeit"];
+        if (isMathCourse(course) || course?.feedbackGrade) return ["Verhalten", "Mitarbeit"];
         return [];
       }
 
@@ -4977,8 +5015,7 @@
 
       function normalizeEpoCounters(course) {
         if (!course || !Array.isArray(course.gradeColumns)) return;
-        // Remove only the columns previously generated from thumb counts.
-        course.gradeColumns = course.gradeColumns.filter((column) => !column.autoEpo);
+        // Rebuild generated grades from the original feedback entries.
         const categories = epoCategoriesForCourse(course);
         const studentIds = new Set((course.students || []).map((student) => student.id));
         course.epoEntries = (Array.isArray(course.epoEntries) ? course.epoEntries : [])
@@ -4986,12 +5023,51 @@
             ...entry,
             id: entry.id || uid("epo"),
             studentId: entry.studentId || "",
-            category: categories.includes(entry.category) ? entry.category : (categories[0] || entry.category || "Verhalten"),
+            category: normalizeText(entry.category) || categories[0] || "Verhalten",
             value: Number(entry.value || 0),
             date: entry.date || todayIso(),
             periodKey: entry.periodKey || epoPeriodFromDate(entry.date || todayIso())
           }))
           .filter((entry) => studentIds.has(entry.studentId) && epoThumbOptions.some((option) => option.value === entry.value));
+        syncFeedbackGradeColumns(course);
+      }
+
+      function syncFeedbackGradeColumns(course) {
+        const gradesByPeriod = new Map();
+        if (course.feedbackGrade) {
+          for (const entry of course.epoEntries) {
+            if (!gradesByPeriod.has(entry.periodKey)) gradesByPeriod.set(entry.periodKey, new Map());
+            const byStudent = gradesByPeriod.get(entry.periodKey);
+            const result = byStudent.get(entry.studentId) || { sum: 0, count: 0 };
+            result.sum += entry.value;
+            result.count += 1;
+            byStudent.set(entry.studentId, result);
+          }
+        }
+        course.gradeColumns = course.gradeColumns.filter((column) => !column.autoEpo || gradesByPeriod.has(column.epoPeriodKey));
+        for (const [periodKey, byStudent] of gradesByPeriod) {
+          const grades = Object.fromEntries([...byStudent].map(([studentId, { sum, count }]) => {
+            const mean = sum / count;
+            const value = isUpperSchoolCourse(course) ? (mean + 2) * 15 / 4 : 1 + (2 - mean) * 5 / 4;
+            const grade = course.gradingScale === "grades-whole"
+              ? String(Math.round(value))
+              : formatOralAverage(course, value);
+            return [studentId, grade];
+          }));
+          let column = course.gradeColumns.find((item) => item.autoEpo && item.epoPeriodKey === periodKey);
+          if (!column) {
+            column = { id: uid("g"), autoEpo: true, epoPeriodKey: periodKey };
+            course.gradeColumns.push(column);
+          }
+          Object.assign(column, {
+            title: `Kurzrückmeldungen ${epoPeriodLabel(periodKey)}`,
+            category: "sonstige Leistung",
+            date: epoPeriodDate(periodKey),
+            half: epoPeriodHalf(periodKey),
+            weight: 1,
+            grades
+          });
+        }
       }
 
       function normalizeAllEpoCounters() {
@@ -5408,7 +5484,6 @@
             column.id ||= uid("g");
             column.title ||= "Leistung";
             column.category ||= "Leistung";
-            if (!courseHasClasswork(course)) column.category = "sonstige Leistung";
             column.date ||= todayIso();
             column.half = String(column.half || "1");
             column.weight = Number(column.weight || 1);
@@ -5444,6 +5519,11 @@
             entry.materialMissing = Array.isArray(entry.materialMissing) ? entry.materialMissing : [];
             entry.homeworkMissing = entry.homeworkMissing.filter((id) => studentIds.has(id));
             entry.materialMissing = entry.materialMissing.filter((id) => studentIds.has(id));
+            for (const { id } of absenceCategories(course)) {
+              if (id.startsWith("absence_") && Array.isArray(entry[id])) {
+                entry[id] = [...new Set(entry[id].filter((studentId) => studentIds.has(studentId)))];
+              }
+            }
             delete entry.epoThumbStudentIds;
           });
           course.checklists.forEach((list) => {
@@ -6031,50 +6111,23 @@
         groupedCourses(course).forEach((groupCourse) => {
           const ids = new Set(groupCourse.id === course.id ? [studentId] : matchingStudentIds(groupCourse, student));
           groupCourse.checkEntries.forEach((entry) => {
-            const homework = entry.homeworkMissing.some((id) => ids.has(id));
-            const material = entry.materialMissing.some((id) => ids.has(id));
-            if (homework || material) entries.push({ course: groupCourse, entry, homework, material });
+            const categories = absenceCategories(groupCourse).filter(({ id }) => entry[id]?.some((studentId) => ids.has(studentId)));
+            if (categories.length) entries.push({ course: groupCourse, entry, categories });
           });
         });
         return entries.sort((a, b) => String(b.entry.date).localeCompare(String(a.entry.date)) || a.course.name.localeCompare(b.course.name, "de"));
       }
 
-      function studentCounts(course, studentId) {
-        const entries = groupStudentEntries(course, studentId);
-        return {
-          homework: entries.filter((item) => item.homework).length,
-          material: entries.filter((item) => item.material).length
-        };
-      }
-
       function studentAbsenceSummaries(course, studentId) {
         const summaries = new Map();
-        const add = (labels, type, count) => {
-          const label = type === "homework" ? labels.homeworkShort : labels.materialShort;
-          const key = type + ":" + label;
-          if (!summaries.has(key)) summaries.set(key, { label, count: 0 });
-          summaries.get(key).count += count;
+        const add = ({ label }, count) => {
+          summaries.set(label, (summaries.get(label) || 0) + count);
         };
-        const currentLabels = absenceLabels(course);
-        add(currentLabels, "homework", 0);
-        add(currentLabels, "material", 0);
-        groupStudentEntries(course, studentId).forEach((item) => {
-          const labels = absenceLabels(item.course);
-          if (item.homework) add(labels, "homework", 1);
-          if (item.material) add(labels, "material", 1);
+        activeAbsenceCategories(course).forEach((category) => add(category, 0));
+        groupStudentEntries(course, studentId).forEach(({ categories }) => {
+          categories.forEach((category) => add(category, 1));
         });
-        return [...summaries.values()];
-      }
-
-      function studentCountsInCourse(groupCourse, sourceStudent) {
-        const ids = new Set(matchingStudentIds(groupCourse, sourceStudent));
-        let homework = 0;
-        let material = 0;
-        groupCourse.checkEntries.forEach((entry) => {
-          if (entry.homeworkMissing.some((id) => ids.has(id))) homework += 1;
-          if (entry.materialMissing.some((id) => ids.has(id))) material += 1;
-        });
-        return { homework, material };
+        return [...summaries].map(([label, count]) => ({ label, count }));
       }
 
       function orderedSeatStudents(course) {
@@ -6916,143 +6969,101 @@
         `;
       }
 
-      function renderTrackingForm(course, draft = null) {
-        const labels = absenceLabels(course);
-        const entry = course.checkEntries.find((item) => item.id === view.editingEntryId) || null;
-        const formValues = draft || entry;
-        const homeworkMissing = new Set(formValues?.homeworkMissing || []);
-        const materialMissing = new Set(formValues?.materialMissing || []);
-        const rows = course.students.map((student) => {
-          const storedCounts = studentCountsInCourse(course, student);
-          const entryHadHomework = Boolean(entry?.homeworkMissing?.includes(student.id));
-          const entryHadMaterial = Boolean(entry?.materialMissing?.includes(student.id));
-          const homeworkBaseCount = Math.max(0, storedCounts.homework - (entryHadHomework ? 1 : 0));
-          const materialBaseCount = Math.max(0, storedCounts.material - (entryHadMaterial ? 1 : 0));
-          const homeworkCount = homeworkBaseCount + (homeworkMissing.has(student.id) ? 1 : 0);
-          const materialCount = materialBaseCount + (materialMissing.has(student.id) ? 1 : 0);
-          const studentDisplay = studentListIdentityHtml(student);
-          return `
-          <div class="mark-row" ${studentListRowAttrs(student)}>
-            ${studentDisplay}
-            <label class="absence-mark-cell" title="${escapeHtml(labels.homeworkLong)} · bisher ${homeworkCount}">
-              <input type="checkbox" name="homeworkMissing" aria-label="${escapeHtml(labels.homeworkLong)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" data-absence-base-count="${homeworkBaseCount}" ${homeworkMissing.has(student.id) ? "checked" : ""}>
-              <span class="absence-count" aria-label="Aktueller Stand ${homeworkCount}">${homeworkCount}</span>
-            </label>
-            <label class="absence-mark-cell" title="${escapeHtml(labels.materialLong)} · bisher ${materialCount}">
-              <input type="checkbox" name="materialMissing" aria-label="${escapeHtml(labels.materialLong)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" data-absence-base-count="${materialBaseCount}" ${materialMissing.has(student.id) ? "checked" : ""}>
-              <span class="absence-count" aria-label="Aktueller Stand ${materialCount}">${materialCount}</span>
-            </label>
-          </div>
-        `;
-        }).join("");
-        return `
-          <form class="tracking-form" id="trackingForm">
-            <div class="form-grid">
-              <label>Datum<input type="date" name="date" value="${escapeHtml(formValues?.date || todayIso())}" required></label>
-              <label>Notiz<input name="note" value="${escapeHtml(formValues?.note || "")}" placeholder="z. B. AB 3 / Buch S. 48"></label>
-              <div class="full">${studentListTools("trackingStudentRows")}</div>
-            <div class="full mark-table" id="trackingStudentRows">
-                <div class="mark-row head">
-                  <span>Schüler</span>
-                  <span>${escapeHtml(labels.homeworkShort)}</span>
-                  <span>${escapeHtml(labels.materialShort)}</span>
-                </div>
-                ${rows || `<div class="empty-state">Bitte links Schüler hinzufügen.</div>`}
-              </div>
-              <div class="full" style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="submit" class="primary">${entry ? "Eintrag speichern" : "Eintrag hinzufügen"}</button>
-                <button type="button" id="openTrackingDetailsBtn">Details</button>
-                <button type="button" id="newEntryBtn">Neu</button>
-                ${entry ? `<button type="button" class="round-image-button" id="deleteEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png" alt=""></button>` : ""}
-              </div>
-            </div>
-          </form>
-        `;
+      function trackingFields(values) {
+        return `<div class="full tracking-fields">
+          <label>Datum<input type="date" name="date" value="${escapeHtml(values?.date || todayIso())}" required></label>
+          <label>Notiz<input name="note" value="${escapeHtml(values?.note || "")}" placeholder="Notiz hinzufügen"></label>
+        </div>`;
       }
 
-      function trackingEntryRows(course, actionAttribute = "data-modal-edit-entry", actionLabel = "Bearbeiten") {
-        const sorted = [...course.checkEntries].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-        return sorted.map((entry) => {
-          const homeworkNames = entry.homeworkMissing
-            .map((id) => course.students.find((student) => student.id === id))
-            .filter(Boolean)
-            .map(lastFirstStudentName)
-            .join(", ");
-          const materialNames = entry.materialMissing
-            .map((id) => course.students.find((student) => student.id === id))
-            .filter(Boolean)
-            .map(lastFirstStudentName)
-            .join(", ");
-          return `
-            <tr class="tracking-row">
-              <td><strong>${formatDate(entry.date)}</strong>${entry.note ? `<br><span class="muted">${escapeHtml(entry.note)}</span>` : ""}</td>
-              <td>${escapeHtml(homeworkNames || "/")}</td>
-              <td>${escapeHtml(materialNames || "/")}</td>
-              <td><button type="button" ${actionAttribute}="${escapeHtml(entry.id)}">${escapeHtml(actionLabel)}</button></td>
-            </tr>
-          `;
+      function trackingStudentTable(course, values, entry, listId, showCounts) {
+        const categories = activeAbsenceCategories(course, values);
+        const headers = categories.map(({ label }) => `<span>${escapeHtml(label)}</span>`).join("");
+        const rows = course.students.map((student) => {
+          const cells = categories.map(({ id, label }) => {
+            const checked = Boolean(values?.[id]?.includes(student.id));
+            const base = showCounts ? course.checkEntries.filter((item) => item !== entry && item[id]?.includes(student.id)).length : 0;
+            const count = base + Number(checked);
+            return `<label class="absence-mark-cell" title="${escapeHtml(label)}">
+              <input type="checkbox" name="${escapeHtml(id)}" aria-label="${escapeHtml(label)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" ${showCounts ? `data-absence-base-count="${base}"` : ""} ${checked ? "checked" : ""}>
+              ${showCounts ? `<span class="absence-count" aria-label="Aktueller Stand ${count}">${count}</span>` : ""}
+            </label>`;
+          }).join("");
+          return `<div class="mark-row" ${studentListRowAttrs(student)}>${studentListIdentityHtml(student)}${cells}</div>`;
+        }).join("");
+        const style = categories.length ? `--absence-cols:${categories.length}` : "--absence-cols:1";
+        return `
+          <div class="full">${studentListTools(listId)}</div>
+          <div class="full mark-table tracking-category-table" id="${listId}" style="${style}">
+            <div class="mark-row head"><span>Schüler</span>${headers}</div>
+            ${rows || '<div class="empty-state">Bitte links Schüler hinzufügen.</div>'}
+          </div>`;
+      }
+
+      function renderTrackingForm(course, draft = null) {
+        const entry = course.checkEntries.find((item) => item.id === view.editingEntryId) || null;
+        const values = draft || entry;
+        return `<form class="tracking-form" id="trackingForm">
+          <div class="form-grid">
+            ${trackingFields(values)}
+            ${trackingStudentTable(course, values, entry, "trackingStudentRows", true)}
+            <div class="full" style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="submit" class="primary">${entry ? "Eintrag speichern" : "Eintrag hinzufügen"}</button>
+              <button type="button" id="openTrackingDetailsBtn">Details</button>
+              <button type="button" id="newEntryBtn">Neu</button>
+              <button type="button" id="trackingCategorySettingsBtn">Kategorien bearbeiten</button>
+              ${entry ? `<button type="button" class="round-image-button" id="deleteEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png" alt=""></button>` : ""}
+            </div>
+          </div>
+        </form>`;
+      }
+
+      function trackingEntryRows(course, categories) {
+        return [...course.checkEntries].sort((a, b) => String(b.date).localeCompare(String(a.date))).map((entry) => {
+          const cells = categories.map(({ id }) => {
+            const names = (entry[id] || []).map((studentId) => course.students.find((student) => student.id === studentId))
+              .filter(Boolean).map(lastFirstStudentName).join(", ");
+            return `<td>${escapeHtml(names || "/")}</td>`;
+          }).join("");
+          return `<tr class="tracking-row">
+            <td><strong>${formatDate(entry.date)}</strong>${entry.note ? `<br><span class="muted">${escapeHtml(entry.note)}</span>` : ""}</td>
+            ${cells}
+            <td><button type="button" data-modal-edit-entry="${escapeHtml(entry.id)}">Bearbeiten</button></td>
+          </tr>`;
         }).join("");
       }
 
       function renderTrackingModalEditForm(course) {
-        const labels = absenceLabels(course);
-        const entry = course.checkEntries.find((item) => item.id === view.trackingModalEntryId) || null;
-        if (!entry) {
-          return "";
-        }
-        const homeworkMissing = new Set(entry.homeworkMissing || []);
-        const materialMissing = new Set(entry.materialMissing || []);
-        const rows = course.students.map((student) => `
-          <div class="mark-row" ${studentListRowAttrs(student)}>
-            ${studentListIdentityHtml(student)}
-            <label title="${escapeHtml(labels.homeworkLong)}">
-              <input type="checkbox" name="homeworkMissing" aria-label="${escapeHtml(labels.homeworkLong)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" ${homeworkMissing.has(student.id) ? "checked" : ""}>
-            </label>
-            <label title="${escapeHtml(labels.materialLong)}">
-              <input type="checkbox" name="materialMissing" aria-label="${escapeHtml(labels.materialLong)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" ${materialMissing.has(student.id) ? "checked" : ""}>
-            </label>
+        const entry = course.checkEntries.find((item) => item.id === view.trackingModalEntryId);
+        if (!entry) return "";
+        return `<form class="tracking-modal-edit form-grid" id="trackingDetailsForm">
+          ${trackingFields(entry)}
+          ${trackingStudentTable(course, entry, entry, "trackingEditStudentRows", false)}
+          <div class="full" style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit" class="primary">Änderungen speichern</button>
+            <button type="button" class="round-image-button" id="deleteTrackingDetailsEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png" alt=""></button>
           </div>
-        `).join("");
-        return `
-          <form class="tracking-modal-edit form-grid" id="trackingDetailsForm">
-            <label>Datum<input type="date" name="date" value="${escapeHtml(entry.date || todayIso())}" required></label>
-            <label>Notiz<input name="note" value="${escapeHtml(entry.note || "")}" placeholder="z. B. AB 3 / Buch S. 48"></label>
-            <div class="full">${studentListTools("trackingEditStudentRows")}</div>
-            <div class="full mark-table" id="trackingEditStudentRows">
-              <div class="mark-row head">
-                <span>Schüler</span>
-                <span>${escapeHtml(labels.homeworkShort)}</span>
-                <span>${escapeHtml(labels.materialShort)}</span>
-              </div>
-              ${rows || `<div class="empty-state">Bitte links Schüler hinzufügen.</div>`}
-            </div>
-            <div class="full" style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="submit" class="primary">Änderungen speichern</button>
-              <button type="button" class="round-image-button" id="deleteTrackingDetailsEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png" alt=""></button>
-            </div>
-          </form>
-        `;
+        </form>`;
       }
 
       function renderTrackingDetailsModal(...args) { return keepScrollWhile(() => renderTrackingDetailsModalContent(...args)); }
 
       function renderTrackingDetailsModalContent() {
         const course = currentCourse();
-        const labels = absenceLabels(course);
-        const rows = trackingEntryRows(course);
+        const categories = absenceCategories(course).filter(({ id, active }) => active || course.checkEntries.some((entry) => entry[id]?.length));
+        const rows = trackingEntryRows(course, categories);
         $("#trackingDetailsContent").innerHTML = `
           <div class="tracking-details-table-wrap">
             <table class="tracking-table">
               <thead>
                 <tr>
                   <th>Datum</th>
-                  <th>${escapeHtml(labels.homeworkLong)}</th>
-                  <th>${escapeHtml(labels.materialLong)}</th>
+                  ${categories.map(({ label }) => `<th>${escapeHtml(label)}</th>`).join("")}
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                ${rows || `<tr><td colspan="4"><div class="empty-state">${escapeHtml(labels.emptyText)}</div></td></tr>`}
+                ${rows || `<tr><td colspan="${categories.length + 2}"><div class="empty-state">Keine Versäumnisse eingetragen.</div></td></tr>`}
               </tbody>
             </table>
           </div>
@@ -7076,7 +7087,10 @@
           date: data.get("date") || todayIso(),
           note: normalizeText(data.get("note")),
           homeworkMissing: data.getAll("homeworkMissing"),
-          materialMissing: data.getAll("materialMissing")
+          materialMissing: data.getAll("materialMissing"),
+          ...Object.fromEntries(absenceCategories(currentCourse())
+            .filter(({ id }) => id.startsWith("absence_") && data.has(id))
+            .map(({ id }) => [id, data.getAll(id)]))
         };
       }
 
@@ -7339,14 +7353,18 @@
       function renderOverview(...args) { return keepScrollWhile(() => renderOverviewContent(...args)); }
 
       function renderOverviewContent(course) {
-        const groupCourses = groupedCourses(course);
+        const groups = groupedCourses(course).map((groupCourse) => ({
+          course: groupCourse,
+          categories: absenceCategories(groupCourse).filter(({ id, active }) =>
+            active || groupCourse.checkEntries.some((entry) => entry[id]?.length))
+        })).filter(({ categories }) => categories.length);
         const rows = course.students.map((student) => {
-          const cells = groupCourses.map((groupCourse) => {
-            const counts = studentCountsInCourse(groupCourse, student);
-            return `
-              <td class="avg-cell ${counts.homework ? "bad" : "good"}">${counts.homework}</td>
-              <td class="avg-cell ${counts.material ? "bad" : "good"}">${counts.material}</td>
-            `;
+          const cells = groups.flatMap(({ course: groupCourse, categories }) => {
+            const ids = new Set(matchingStudentIds(groupCourse, student));
+            return categories.map(({ id }) => {
+              const count = groupCourse.checkEntries.filter((entry) => entry[id]?.some((studentId) => ids.has(studentId))).length;
+              return `<td class="avg-cell ${count ? "bad" : "good"}">${count}</td>`;
+            });
           }).join("");
           return `
             <tr ${studentListRowAttrs(student)}>
@@ -7355,12 +7373,11 @@
             </tr>
           `;
         }).join("");
-        const groupHeads = groupCourses.map((groupCourse) => `<th colspan="2">${escapeHtml(groupCourse.name)}</th>`).join("");
-        const subHeads = groupCourses.map((groupCourse) => {
-          const labels = absenceLabels(groupCourse);
-          return `<th>${escapeHtml(labels.homeworkShort)}</th><th>${escapeHtml(labels.materialShort)}</th>`;
-        }).join("");
-        const colspan = Math.max(1, groupCourses.length * 2 + 1);
+        const groupHeads = groups.map(({ course: groupCourse, categories }) =>
+          `<th colspan="${categories.length}">${escapeHtml(groupCourse.name)}</th>`).join("");
+        const subHeads = groups.flatMap(({ categories }) =>
+          categories.map(({ label }) => `<th>${escapeHtml(label)}</th>`)).join("");
+        const colspan = 1 + groups.reduce((sum, group) => sum + group.categories.length, 0);
 
         $("#mainContent").innerHTML = `
           ${studentListTools("overviewStudentRows")}
@@ -7749,10 +7766,7 @@
           </div>
         `).join("");
         const trackingRows = groupStudentEntries(course, student.id).map((item) => {
-          const labelsForCourse = absenceLabels(item.course);
-          const labels = [];
-          if (item.homework) labels.push(labelsForCourse.homeworkLong);
-          if (item.material) labels.push(labelsForCourse.materialLong);
+          const labels = item.categories.map(({ label }) => label);
           return `
           <div class="data-line">
             <span class="muted">${formatDate(item.entry.date)}<br><small>${escapeHtml(item.course.name)}</small></span>
@@ -8055,7 +8069,7 @@
         renderMain(course);
       }
 
-      function addCourse(className, subject, { hasClasswork, gradingScale }) {
+      function addCourse(className, subject, { hasClasswork, gradingScale, feedbackGrade, categories }) {
         const group = normalizeText(className);
         const courseSubject = normalizeText(subject) || "Mathematik";
         const name = courseNameFromParts(group, courseSubject);
@@ -8066,6 +8080,8 @@
           subject: courseSubject,
           hasClasswork,
           gradingScale,
+          feedbackGrade,
+          absenceCategories: categories.length ? categories : undefined,
           color: "#0b6d8d",
           students: [],
           gradeColumns: [],
@@ -8124,6 +8140,11 @@
           groupCourse.checkEntries.forEach((entry) => {
             entry.homeworkMissing = entry.homeworkMissing.filter((id) => !idsToRemove.includes(id));
             entry.materialMissing = entry.materialMissing.filter((id) => !idsToRemove.includes(id));
+            for (const { id } of absenceCategories(groupCourse)) {
+              if (id.startsWith("absence_") && Array.isArray(entry[id])) {
+                entry[id] = entry[id].filter((studentId) => !idsToRemove.includes(studentId));
+              }
+            }
             delete entry.epoThumbStudentIds;
           });
           groupCourse.checklists.forEach((list) => {
@@ -8852,19 +8873,117 @@
         input.disabled = !custom;
       }
 
+      function courseGradingScale(course) {
+        return course?.gradingScale || (isUpperSchoolCourse(course) ? "points" : "grades-plus-minus");
+      }
+
+      function openCourseSettings(course) {
+        fillCourseForm(course);
+      }
+
       function openNewCourseModal() {
-        $("#courseModal").classList.remove("hidden");
-        $("#courseNameInput").value = "";
-        $("#courseSubjectSelect").value = "Mathematik";
-        $("#courseCustomSubjectInput").value = "";
-        $("#courseClassworkSelect").value = "yes";
-        $("#courseGradingScaleSelect").value = "grades-plus-minus";
+        fillCourseForm(null);
+      }
+
+      function fillCourseForm(course) {
+        $("#courseForm").dataset.courseId = course?.id || "";
+        $("#courseForm").trackingDraft = null;
+        $("#courseModalTitle").textContent = course ? "Kurseinstellungen" : "Neuer Kurs";
+        $("#courseFormSubmit").textContent = course ? "Änderungen speichern" : "Kurs erstellen";
+        $("#courseDisplayNameField").classList.toggle("hidden", !course);
+        $("#courseDisplayNameInput").disabled = !course;
+        $("#courseDisplayNameInput").value = course?.name || "";
+        $("#courseNameInput").value = course?.group || "";
+        const subject = course ? course.subject || "" : "Mathematik";
+        const select = $("#courseSubjectSelect");
+        select.value = [...select.options].some((option) => option.value === subject) ? subject : "__custom__";
+        $("#courseCustomSubjectInput").value = select.value === "__custom__" ? subject : "";
+        $("#courseClassworkSelect").value = !course || courseHasClasswork(course) ? "yes" : "no";
+        $("#courseGradingScaleSelect").value = courseGradingScale(course);
+        $("#courseFeedbackGrade").checked = Boolean(course?.feedbackGrade);
         syncCourseSubjectField();
-        $("#courseNameInput").focus();
+        syncCourseFeedbackHelp();
+        $("#courseAbsenceRows").innerHTML = "";
+        $("#courseAbsenceSettings").classList.toggle("hidden", !course);
+        if (course) absenceCategories(course).forEach(addCourseAbsenceRow);
+        $("#courseModal").classList.remove("hidden");
+        $(course ? "#courseDisplayNameInput" : "#courseNameInput").focus();
+      }
+
+      function addCourseAbsenceRow({ id, label, active }, isNew = false) {
+        $("#courseAbsenceRows").insertAdjacentHTML("beforeend", `
+          <div class="stack" data-absence-category="${escapeHtml(id)}">
+            <input type="text" aria-label="Kategoriename" placeholder="Kategoriename" value="${escapeHtml(label)}" required>
+            <label class="checkbox-row"><input type="checkbox" ${active ? "checked" : ""}> Bei neuen Einträgen anzeigen</label>
+            ${isNew ? '<button type="button" data-remove-new-absence>Kategorie entfernen</button>' : ""}
+          </div>`);
+      }
+
+      function courseAbsenceSettingsFromForm() {
+        return $$("[data-absence-category]", $("#courseAbsenceRows")).map((row) => ({
+          id: row.dataset.absenceCategory,
+          label: normalizeText($('input[type="text"]', row).value),
+          active: $('input[type="checkbox"]', row).checked
+        }));
+      }
+
+      function syncCourseFeedbackHelp() {
+        $("#courseFeedbackGradeHelp").classList.toggle("hidden", !$("#courseFeedbackGrade").checked);
       }
 
       function closeNewCourseModal() {
         $("#courseModal").classList.add("hidden");
+        $("#courseForm").dataset.courseId = "";
+      }
+
+      const pointToGrade = ["6", "5-", "5", "5+", "4-", "4", "4+", "3-", "3", "3+", "2-", "2", "2+", "1-", "1", "1+"];
+
+      function convertCourseGrade(course, scale, raw) {
+        const value = parseGradeForCourse(course, raw);
+        if (!Number.isFinite(value)) return raw;
+        if (scale === "points") {
+          const exact = pointToGrade.indexOf(normalizeText(raw));
+          return String(exact >= 0 ? exact : roundUpperSchoolPoint(17 - 3 * value));
+        }
+        if (isUpperSchoolCourse(course)) {
+          const grade = pointToGrade[roundUpperSchoolPoint(value)];
+          return scale === "grades-whole" ? grade[0] : grade;
+        }
+        return scale === "grades-whole" ? String(Math.round(value)) : raw;
+      }
+
+      function updateCourseSettings(course, group, subject, settings) {
+        const { gradingScale } = settings;
+        if (gradingScale !== courseGradingScale(course)) {
+          const manualColumns = course.gradeColumns.filter((column) => !column.autoEpo && !column.autoOral);
+          const gradesToConvert = manualColumns.flatMap((column) => Object.entries(column.grades || {}).map(([id, value]) => ({
+            target: column.grades, id, value
+          })));
+          for (const entry of course.oralEntries || []) {
+            gradesToConvert.push({ target: entry, id: "value", value: entry.value });
+          }
+          const changes = gradesToConvert
+            .map((item) => ({ ...item, next: convertCourseGrade(course, gradingScale, item.value) }))
+            .filter((item) => item.next !== item.value);
+          if (changes.length && !confirm(`${changes.length} vorhandene Noteneinträge werden an das neue Notensystem angepasst. Dabei können Plus/Minus oder Zwischenwerte verloren gehen. Notensystem ändern?`)) return false;
+          changes.forEach(({ target, id, next }) => { target[id] = next; });
+          course.gradingScale = gradingScale;
+        }
+
+        const name = normalizeText($("#courseDisplayNameInput").value);
+        const defaultName = courseNameFromParts(course.group, course.subject);
+        course.name = !name || (name === course.name && course.name === defaultName)
+          ? courseNameFromParts(group, subject)
+          : name;
+        course.group = group;
+        course.subject = subject;
+        course.hasClasswork = settings.hasClasswork;
+        course.feedbackGrade = settings.feedbackGrade;
+        course.absenceCategories = settings.categories;
+        currentGroupBook(course);
+        save();
+        render();
+        return true;
       }
 
       function openNewStudentModal() {
@@ -9029,7 +9148,9 @@
         const column = course.gradeColumns.find((item) => item.id === view.editingGradeColumnId);
         if (!column) return;
         column.title = normalizeText($("#gradeInfoTitle").value) || "Leistung";
-        column.category = effectiveGradeCategoryKey(course, $("#gradeInfoCategory").value || "sonstige Leistung");
+        if (courseHasClasswork(course)) {
+          column.category = effectiveGradeCategoryKey(course, $("#gradeInfoCategory").value || "sonstige Leistung");
+        }
         column.date = $("#gradeInfoDate").value || todayIso();
         column.half = $("#gradeInfoHalf").value || "1";
         column.weight = Number($("#gradeInfoWeight").value) || 1;
@@ -10114,6 +10235,7 @@
           const course = state.courses.find((item) => item.id === view.menuCourseId);
           hideMenus();
           if (!course) return;
+          if (courseAction.dataset.courseAction === "settings") openCourseSettings(course);
           if (courseAction.dataset.courseAction === "rename") renameCourse(course);
           if (courseAction.dataset.courseAction === "link") changeCourseLink(course);
           if (courseAction.dataset.courseAction === "delete") deleteCourse(course);
@@ -10612,6 +10734,15 @@
       $("#toggleStudentsBtn").addEventListener("click", toggleStudentsPanel);
 
       $("#courseSubjectSelect").addEventListener("change", syncCourseSubjectField);
+      $("#courseFeedbackGrade").addEventListener("change", syncCourseFeedbackHelp);
+      $("#addCourseAbsenceCategory").addEventListener("click", () => {
+        addCourseAbsenceRow({ id: uid("absence"), label: "", active: true }, true);
+        $("#courseAbsenceRows").lastElementChild.querySelector("input").focus();
+      });
+
+      $("#courseAbsenceRows").addEventListener("click", (event) => {
+        if (event.target.matches("[data-remove-new-absence]")) event.target.closest("[data-absence-category]").remove();
+      });
 
       $("#courseForm").addEventListener("submit", (event) => {
         event.preventDefault();
@@ -10621,10 +10752,22 @@
           ? normalizeText($("#courseCustomSubjectInput").value)
           : selectedSubject;
         if (!className || !subject) return;
-        addCourse(className, subject, {
+        const settings = {
           hasClasswork: $("#courseClassworkSelect").value === "yes",
-          gradingScale: $("#courseGradingScaleSelect").value
-        });
+          gradingScale: $("#courseGradingScaleSelect").value,
+          feedbackGrade: $("#courseFeedbackGrade").checked,
+          categories: courseAbsenceSettingsFromForm()
+        };
+        if (settings.categories.some(({ label }) => !label)) return;
+        const courseId = event.currentTarget.dataset.courseId;
+        if (courseId) {
+          const course = state.courses.find((item) => item.id === courseId);
+          const draft = event.currentTarget.trackingDraft;
+          if (!course || !updateCourseSettings(course, className, subject, settings)) return;
+          if (draft && course.id === currentCourse()?.id) renderTracking(course, draft);
+        } else {
+          addCourse(className, subject, settings);
+        }
         closeNewCourseModal();
       });
 
@@ -11035,6 +11178,14 @@
         }
 
         if (event.target.id === "csvBtn") exportCsv(currentCourse());
+
+        if (event.target.id === "trackingCategorySettingsBtn") {
+          const draft = trackingValuesFromForm($("#trackingForm"), view.editingEntryId || "tracking-draft");
+          openCourseSettings(currentCourse());
+          $("#courseForm").trackingDraft = draft;
+          $("#courseAbsenceSettings").querySelector("input").focus();
+          return;
+        }
 
         if (event.target.id === "openTrackingDetailsBtn") {
           openTrackingDetailsModal();
