@@ -2339,6 +2339,8 @@
       border-bottom: 1px solid var(--line);
     }
 
+    .coursebook-event-title { font-weight: 400; }
+
     .coursebook-event-row:last-child {
       border-bottom: 0;
     }
@@ -7767,7 +7769,7 @@
         const eventRows = calendarEventsForCourse(course).map((item) => `
           <div class="coursebook-event-row">
             <button type="button" class="compact-line" data-edit-coursebook-event="${escapeHtml(item.id)}" title="Termin bearbeiten" aria-label="Termin bearbeiten: ${escapeHtml(item.title)}">
-              <strong>${escapeHtml(item.title)}</strong>
+              <span class="coursebook-event-title">${escapeHtml(item.title)}</span>
               <span class="muted">${formatDate(item.date)}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.allCourses ? " · alle Klassen" : ""}${item.note ? ` · ${escapeHtml(item.note)}` : ""}${item.reminder === "immediate" ? " · Erinnerung ab sofort" : item.reminder === "due" ? " · Erinnerung ab Termintag" : ""}</span>
             </button>
             <button type="button" class="round-image-button coursebook-delete-event" data-delete-calendar-event="${escapeHtml(item.id)}" title="Termin löschen" aria-label="Termin löschen">
