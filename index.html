@@ -4084,6 +4084,21 @@
         </form>
       </section>
     </div>
+    <div id="feedbackGradeModal" class="modal-backdrop hidden">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="feedbackGradeTitle">
+        <header>
+          <span id="feedbackGradeTitle">Kurzrückmeldungen bewerten</span>
+          <button type="button" class="icon" id="closeFeedbackGradeBtn" aria-label="Schließen">x</button>
+        </header>
+        <form class="inside stack" id="feedbackGradeForm">
+          <label class="checkbox-row">
+            <input type="checkbox" id="feedbackGradeCheckbox">
+            Daumen als sonstige Leistung bewerten
+          </label>
+          <div><button type="submit" class="primary">Speichern</button></div>
+        </form>
+      </section>
+    </div>
     <div id="absenceCategoryModal" class="modal-backdrop hidden">
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="absenceCategoryTitle">
         <header>
@@ -7793,7 +7808,12 @@
                 <span>${entries.length} Daumen erfasst</span>
               </div>
               ${rows}
-              <p class="muted">Daumen werden nur gezählt und nicht in eine Note umgerechnet.</p>
+              <p class="muted">
+                ${course.feedbackGrade
+                  ? "Die Daumen zählen pro Halbjahr als eine Note für sonstige Leistungen."
+                  : "Daumen werden nur gezählt und nicht in eine Note umgerechnet."}
+                <button type="button" class="section-title-button" data-open-feedback-grade>Hier ändern</button>
+              </p>
               ${entries.length ? `<button type="button" data-undo-epo-thumb>Letzten Daumen rückgängig</button>` : ""}
             </div>
           </section>
@@ -7855,6 +7875,18 @@
           </div>
           <div class="data-list" style="margin-top:14px;">${history || `<span class="muted">Keine einzelnen Daumen vorhanden.</span>`}</div>
         `;
+      }
+
+      function openFeedbackGradeModal(course) {
+        $("#feedbackGradeForm").dataset.courseId = course.id;
+        $("#feedbackGradeCheckbox").checked = Boolean(course.feedbackGrade);
+        $("#feedbackGradeModal").classList.remove("hidden");
+        $("#feedbackGradeCheckbox").focus();
+      }
+
+      function closeFeedbackGradeModal() {
+        $("#feedbackGradeModal").classList.add("hidden");
+        $("[data-open-feedback-grade]")?.focus({ preventScroll: true });
       }
 
       function openEpoDetailsModal() {
@@ -11098,6 +11130,26 @@
         $("#trackingCategorySettingsBtn")?.focus();
       }
 
+      $("#closeFeedbackGradeBtn").addEventListener("click", closeFeedbackGradeModal);
+      $("#feedbackGradeModal").addEventListener("click", (event) => {
+        if (event.target === event.currentTarget) closeFeedbackGradeModal();
+      });
+      $("#feedbackGradeModal").addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeFeedbackGradeModal();
+      });
+      $("#feedbackGradeForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const course = currentCourse();
+        if (!course || course.id !== event.currentTarget.dataset.courseId) {
+          closeFeedbackGradeModal();
+          return;
+        }
+        course.feedbackGrade = $("#feedbackGradeCheckbox").checked;
+        save();
+        renderMain(course);
+        closeFeedbackGradeModal();
+      });
+
       $("#closeAbsenceCategoryBtn").addEventListener("click", closeAbsenceCategoryModal);
       $("#absenceCategoryModal").addEventListener("click", (event) => {
         if (event.target === event.currentTarget) closeAbsenceCategoryModal();
@@ -11538,6 +11590,12 @@
 
         if (event.target.id === "addOralGradeBtn") {
           openOralAddModal();
+          return;
+        }
+
+        if (event.target.closest("[data-open-feedback-grade]")) {
+          const course = currentCourse();
+          if (course) openFeedbackGradeModal(course);
           return;
         }
 
