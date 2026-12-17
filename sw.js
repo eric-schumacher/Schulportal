@@ -1,4 +1,4 @@
-const CACHE_NAME = "schulportal-offline-v4";
+const CACHE_NAME = "schulportal-offline-v5";
 
 const APP_FILES = [
   "./",
