@@ -3869,7 +3869,6 @@
         </div>
         <div class="panel-body">
           <div id="courseList" class="stack"></div>
-          <button type="button" class="hidden" id="replaceWithDemoBtn">Klassen durch Testklasse ersetzen</button>
         </div>
         <div class="column-resizer" id="coursesResizer" role="separator" aria-orientation="vertical" aria-label="Breite von Kursen und Schülern ändern" aria-controls="coursesPanel studentsPanel" tabindex="0" title="Griff gedrückt halten und seitlich ziehen · Doppelklick zum Zurücksetzen"></div>
       </aside>
@@ -5354,20 +5353,60 @@
       }
 
       function demoPortrait(index) {
-        const [background, skin, hair, shirt] = [
-          ["#d9eee8", "#e7aa7d", "#46342d", "#397c79"],
-          ["#fae2c7", "#936047", "#30282d", "#8d5d9c"],
-          ["#e6e5fa", "#f0bf99", "#9d5637", "#5273a5"],
-          ["#dbeef6", "#c98764", "#45302e", "#c76357"]
+        const [back, glow, skin, shade, hair, shine, eyes, shirt] = [
+          ["#7f83ca", "#f8c7ef", "#f6c39f", "#dc927f", "#3c2446", "#a36393", "#6458aa", "#6758a2"],
+          ["#68aab0", "#c5f2d5", "#9d634d", "#78443a", "#252239", "#64739a", "#368a85", "#347e82"],
+          ["#f1a885", "#ffedbb", "#f8d3ad", "#e7a891", "#8b3e50", "#ed9180", "#a1643d", "#ce607a"],
+          ["#5d89c7", "#c1e4ff", "#e8ac81", "#cd855e", "#353450", "#7780b2", "#426ba6", "#4d70ac"],
+          ["#cb83ad", "#f8dce2", "#d59773", "#b97560", "#342c4f", "#825caa", "#8b4e8d", "#a75488"],
+          ["#88ac78", "#e8efb7", "#f2c6a5", "#d99877", "#593b38", "#bc7756", "#6f8650", "#648354"],
+          ["#d88b78", "#ffe4c1", "#ae7257", "#884f40", "#40283b", "#9c647d", "#8f6550", "#b85d52"],
+          ["#688f97", "#cff3e9", "#f0ba94", "#d49877", "#293444", "#688793", "#3a8182", "#347b80"]
         ][index];
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-          <rect width="96" height="96" fill="${background}"/>
-          <path d="M12 96c3-20 18-31 36-31s33 11 36 31" fill="${shirt}"/>
-          <rect x="22" y="13" width="52" height="48" rx="22" fill="${hair}"/>
-          <ellipse cx="48" cy="48" rx="21" ry="25" fill="${skin}"/>
-          <path d="M26 41c0-23 11-27 22-27 14 0 24 11 23 25-10-2-17-7-21-13-6 7-14 11-24 15" fill="${hair}"/>
-          <circle cx="40" cy="47" r="2" fill="#263238"/><circle cx="56" cy="47" r="2" fill="#263238"/>
-          <path d="M42 56q6 6 12 0" fill="none" stroke="#743e39" stroke-width="2" stroke-linecap="round"/>
+        const fringes = [
+          "M37 67Q30 25 72 26Q111 20 119 58L114 78Q102 51 86 43Q71 61 47 63L42 82Z",
+          "M37 69Q27 48 40 34L34 32L52 25L54 19L69 24L82 17L85 24L103 21L101 28Q121 32 119 68L110 77L105 53L92 62L90 46L73 59L73 49L51 62L44 77Z",
+          "M36 72Q27 27 72 24Q114 18 121 62L110 78L104 55L94 61L86 50L83 63L64 58L55 52L51 70L45 79Z",
+          "M36 73Q25 37 52 28L46 21L68 24L81 18L101 22L112 31L124 32L118 42L119 68L109 78L103 49L88 61L92 44L66 59L68 48L48 62L43 77Z"
+        ];
+        const eye = (x) => `<g transform="translate(${x} 0)">
+          <path d="M-11 78q10-9 22 0q-2 12-11 12q-8 0-11-12" fill="#fff9f7"/>
+          <ellipse cy="82" rx="6" ry="8" fill="${eyes}"/>
+          <ellipse cy="83" rx="3.3" ry="5.4" fill="#342337"/>
+          <circle cx="-2.5" cy="79" r="2.4" fill="#fff"/><circle cx="2.5" cy="86" r="1.2" fill="#fff"/>
+          <path d="M-12 77q11-8 24 1" fill="none" stroke="#382333" stroke-width="2.8" stroke-linecap="round"/>
+        </g>`;
+        const details = [
+          '<path d="M102 49l10-6m-8 10l10-6" stroke="#ffe0a2" stroke-width="3" stroke-linecap="round"/>',
+          '',
+          '<circle cx="113" cy="47" r="4" fill="#ffe1a3"/><circle cx="119" cy="50" r="3" fill="#fff0c1"/>',
+          '',
+          '<path d="M36 84q0-34 25-43m62 44q0-31-21-46" fill="none" stroke="#fac3db" stroke-width="4"/>',
+          '<path d="M48 78h48m-52 2q0-8 12-8t12 8v3q0 7-12 7t-12-7zm38 0q0-8 12-8t12 8v3q0 7-12 7t-12-7z" fill="none" stroke="#493d48" stroke-width="2"/>',
+          '<path d="M107 53l10 4-6-10-1 11 8-7z" fill="#ffd484"/>',
+          ''
+        ][index];
+        const longHair = index % 2 === 0 ? '<path d="M38 52q-9 19-9 71l22 10 54-1 23-10q-8-50-14-73z"/>' : '';
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 154 154">
+          <defs><radialGradient id="bg"><stop stop-color="${glow}"/><stop offset="1" stop-color="${back}"/></radialGradient>
+          <linearGradient id="skin" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="${skin}"/><stop offset="1" stop-color="${shade}"/></linearGradient></defs>
+          <rect width="154" height="154" fill="url(#bg)"/>
+          <path d="M24 37v15m-7-8h14m100 22v13m-6-7h12M19 97v9m-4-4h8" stroke="#fff" stroke-opacity=".72" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="125" cy="31" r="5" fill="#fff" opacity=".4"/>
+          <g fill="${hair}">${longHair}<ellipse cx="77" cy="62" rx="44" ry="45"/></g>
+          <path d="M14 154q9-22 48-31l15 5 15-5q39 9 48 31z" fill="${shirt}"/>
+          <path d="M65 108v16l12 12 12-12v-16" fill="url(#skin)"/>
+          <path d="M59 122l18 13 18-13 6 3-13 17-11-6-11 6-13-17z" fill="#fff6ef"/>
+          <path d="M42 76q-12-5-8 7q2 8 11 8m67-15q12-5 8 7q-2 8-11 8" fill="${shade}"/>
+          <path d="M41 63q2-29 36-29t36 29l-2 23q-5 22-34 34q-29-12-34-34z" fill="${skin}"/>
+          <path d="M80 76q0 12-4 16l5 2" fill="none" stroke="${shade}" stroke-width="1.7" stroke-linecap="round"/>
+          <path d="M46 69q7-4 17-1m27 0q9-3 17 1" stroke="${hair}" stroke-width="2" stroke-linecap="round" fill="none"/>
+          ${eye(56)}${eye(98)}
+          <ellipse cx="53" cy="95" rx="7" ry="3" fill="#dc6681" opacity=".36"/><ellipse cx="101" cy="95" rx="7" ry="3" fill="#dc6681" opacity=".36"/>
+          <path d="M69 100q8 ${index % 2 ? 10 : 14} 16 0q-8 4-16 0" fill="#a14d61"/>
+          <path d="${fringes[index % fringes.length]}" fill="${hair}"/>
+          <path d="M42 46q9-17 32-19m14 2q13 2 22 13" fill="none" stroke="${shine}" stroke-width="4" stroke-linecap="round" opacity=".78"/>
+          ${details}
         </svg>`;
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       }
@@ -5385,7 +5424,7 @@
         ].map((name, index) => {
           const birthday = dateAt([3, -2, 11, 40, 65, 110, 150, 210][index]);
           const student = makeStudent(name, `2015-${birthday.slice(5)}`);
-          if (index < 4) student.photo = demoPortrait(index);
+          student.photo = demoPortrait(index);
           if (index === 0) student.notes = "Beispielnotiz: Rechenwege besonders schön erklärt.";
           if (index === 2) student.remarks.push({ id: uid("remark"), date: dateAt(-2), text: "Hat ihrer Gruppe beim Erklären geholfen." });
           return student;
@@ -5398,7 +5437,7 @@
           grades: Object.fromEntries(values.flatMap((value, index) => value ? [[ids[index], value]] : []))
         });
         const course = {
-          id: courseId, name: "5b Mathematik Testklasse", group: "5b", subject: "Mathematik", isDemo: true,
+          id: courseId, name: "5b Mathematik Testklasse", group: "5b", subject: "Mathematik", isDemo: true, demoPortraitVersion: 2,
           color: "#0b6d8d", gradingScale: "grades-plus-minus", hasClasswork: true,
           students,
           gradeColumns: [
@@ -5437,8 +5476,27 @@
         return { ...createDefaultData(), selectedCourseId: courseId, courses: [course], groupBooks: [book], calendarEvents };
       }
 
+      function removeDemoCourses(data) {
+        const demos = data.courses.filter((course) => course.isDemo === true);
+        if (!demos.length) return;
+        const ids = new Set(demos.map((course) => course.id));
+        const demoGroups = new Set(demos.map(groupKey));
+        data.courses = data.courses.filter((course) => !ids.has(course.id));
+        const retainedGroups = new Set(data.courses.map(groupKey));
+        if (Array.isArray(data.groupBooks)) {
+          data.groupBooks = data.groupBooks.filter((book) => {
+            const key = normalizeText(book?.group).toLowerCase();
+            return !demoGroups.has(key) || retainedGroups.has(key);
+          });
+        }
+        if (Array.isArray(data.calendarEvents)) {
+          data.calendarEvents = data.calendarEvents.filter((event) => !ids.has(event.courseId));
+        }
+      }
+
       function normalizeData(data) {
         if (!data || !Array.isArray(data.courses)) return createDefaultData();
+        if (data.courses.some((course) => course.isDemo !== true)) removeDemoCourses(data);
         data.generalNotes = String(data.generalNotes || "");
         data.timetable = normalizeTimetable(data.timetable, data.courses);
         data.groupBooks = Array.isArray(data.groupBooks) ? data.groupBooks : [];
@@ -5488,6 +5546,14 @@
             });
             student.remarks = student.remarks.filter((remark) => remark.text);
           });
+          if (course.isDemo === true && course.demoPortraitVersion !== 2) {
+            course.students.slice(0, 8).forEach((student, index) => {
+              const oldPortrait = typeof student.photo === "string" && student.photo.startsWith("data:image/svg+xml;charset=utf-8,")
+                && student.photo.includes(encodeURIComponent('viewBox="0 0 96 96"'));
+              if (!student.photo || oldPortrait) student.photo = demoPortrait(index);
+            });
+            course.demoPortraitVersion = 2;
+          }
           const studentIds = new Set(course.students.map((student) => student.id));
           course.gradeColumns.forEach((column) => {
             column.id ||= uid("g");
@@ -5742,7 +5808,7 @@
           }
         } catch (error) {
           console.error("Speicher konnte nicht geladen werden:", error);
-          return normalizeData(createInitialData());
+          return normalizeData(createDefaultData());
         }
       }
 
@@ -6790,8 +6856,6 @@
       function renderCourses(...args) { return keepScrollWhile(() => { renderCoursesContent(...args); scheduleSidebarLabelFit(); }); }
 
       function renderCoursesContent(course) {
-        const hasOnlyDemo = state.courses.length === 1 && state.courses[0].isDemo === true;
-        $("#replaceWithDemoBtn").classList.toggle("hidden", hasOnlyDemo);
         $("#courseList").innerHTML = state.courses.map((item) => {
           const active = !view.homeOnly && item.id === course?.id ? " active" : "";
           return `
@@ -8186,6 +8250,8 @@
       }
 
       function addCourse(className, subject, { hasClasswork, gradingScale, feedbackGrade, categories }) {
+        removeDemoCourses(state);
+        state.timetable = normalizeTimetable(state.timetable, state.courses);
         const group = normalizeText(className);
         const courseSubject = normalizeText(subject) || "Mathematik";
         const name = courseNameFromParts(group, courseSubject);
@@ -10507,22 +10573,6 @@
         }
       });
 
-      $("#replaceWithDemoBtn").addEventListener("click", () => {
-        if (state.courses.length) {
-          if (!confirm("Alle gespeicherten Klassen samt Klassendaten durch die Testklasse ersetzen? Vorher wird eine Sicherung heruntergeladen.")) return;
-          download(`schulportal-vor-testklasse-${todayIso()}.json`, backupPayload());
-        }
-        const demo = createInitialData();
-        const separateEvents = (state.calendarEvents || []).filter((event) => event.allCourses || !event.courseId);
-        state = normalizeData({
-          ...state,
-          courses: demo.courses,
-          groupBooks: demo.groupBooks,
-          calendarEvents: [...separateEvents, ...demo.calendarEvents],
-          selectedCourseId: demo.selectedCourseId
-        });
-        setSelectedCourse(demo.selectedCourseId);
-      });
       $("#newCourseBtn").addEventListener("click", openNewCourseModal);
       $("#newStudentBtn").addEventListener("click", openNewStudentModal);
       $("#homeLogo").addEventListener("click", openDailyOverview);
