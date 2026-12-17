@@ -1,68 +1,64 @@
-const CACHE_NAME = "schulportal-offline-v6";
+const CACHE_NAME = "schulportal-offline-v7";
 
-const APP_FILES = [
-  "./",
-  "./index.html",
-  "./schulportal.webmanifest",
-  "./button-add.png",
-  "./button-delete.png",
-  "./button-download.png",
-  "./button-incognito.png",
-  "./button-upload.webp",
-  "./calendar-icon.png",
-  "./notes-icon.png",
+const APP_FILES = ["./index.html", "./schulportal.webmanifest"];
+const ARTWORK_FILES = [
+  "./button-add.png?v=ui2",
+  "./button-delete.png?v=ui2",
+  "./button-download.png?v=ui2",
+  "./button-incognito.png?v=ui2",
+  "./button-upload.webp?v=ui2",
+  "./calendar-icon.png?v=ui2",
+  "./notes-icon.png?v=ui2",
   "./schulportal-app-icon-transparent-square.png",
-  "./schulportal-app-icon-transparent.png",
-  "./schulportal-app-icon.png",
-  "./schulportal-header-logo.png",
-  "./schulportal-icon.png",
-  "./schulportal-logo-home.svg?v=noten",
-  "./schulportal-logo-wide.svg?v=noten",
+  "./schulportal-logo-home.svg?v=ui2",
   "./schulportal-logo.svg?v=noten"
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_FILES.map((file) => new Request(file, { cache: "reload" }))))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const preload = (file) => cache.add(new Request(new URL(file, self.registration.scope), { cache: "reload" }));
+    await Promise.all(APP_FILES.map(preload));
+    await Promise.allSettled(ARTWORK_FILES.map(preload));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((names) => Promise.all(names.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name.startsWith("schulportal-offline-") && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (event.request.mode === "navigate") {
-    event.respondWith(
-      fetch(event.request, { cache: "no-cache" })
-        .then((response) => {
-          if (!response.ok) return response;
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
-          return response;
-        })
-        .catch(() => caches.match("./index.html").then((response) => response || caches.match("./")))
-    );
-    return;
+async function fetchAndRemember(cache, request, key = request, options) {
+  const response = await fetch(request, options);
+  if (response.ok) {
+    try { await cache.put(key, response.clone()); }
+    catch (error) { console.warn("Offline-Speichern fehlgeschlagen:", error); }
   }
+  return response;
+}
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    if (request.mode === "navigate") {
+      const appPage = new URL("index.html", self.registration.scope).href;
+      const isAppPage = [self.registration.scope, appPage].includes(request.url.split("?")[0]);
+      if (!isAppPage) return (await cache.match(request)) || fetchAndRemember(cache, request);
+      try {
+        const response = await fetchAndRemember(cache, request, appPage, { cache: "no-cache" });
+        return response.ok ? response : (await cache.match(appPage)) || response;
+      } catch {
+        return (await cache.match(appPage)) || Response.error();
       }
-      return response;
-    }))
-  );
+    }
+    return (await cache.match(request)) || fetchAndRemember(cache, request);
+  })());
 });
