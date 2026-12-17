@@ -7673,7 +7673,7 @@
       const coursebookTileLabels = {
         birthdays: "Geburtstage",
         checklists: "Offene Checklisten",
-        importantDates: "Wichtige Termine",
+        importantDates: "Erinnerungen / wichtige Termine",
         notes: "Notizen",
         resources: "Dateien und Schülertabelle"
       };
@@ -7747,7 +7747,7 @@
           importantDates: `
             <section class="plain-section coursebook-card" data-coursebook-card="importantDates" draggable="true">
               <header class="section-header-action">
-                <span>Wichtige Termine</span>
+                <span>${escapeHtml(coursebookTileLabels.importantDates)}</span>
                 <button type="button" class="round-image-button coursebook-add-date" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
                   <img class="button-art" src="button-add.png" alt="">
                 </button>
