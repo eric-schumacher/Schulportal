@@ -3414,32 +3414,42 @@
       margin-bottom: 8px;
     }
     .student-list-tools input { width: 100%; min-width: 0; }
-    .student-sort-control {
-      position: relative;
+    .student-sort-control { position: relative; }
+    .student-sort-control summary {
       display: grid;
       place-items: center;
       width: 40px;
       min-height: 34px;
+      height: 100%;
+      box-sizing: border-box;
       border: 1px solid var(--line);
       border-radius: 9px;
       background: var(--panel);
-      color: var(--text);
+      cursor: pointer;
+      list-style: none;
     }
-    .student-sort-control:hover, .student-sort-control[data-sorted="true"] {
+    .student-sort-control summary::-webkit-details-marker { display: none; }
+    .student-sort-control[open] summary, .student-sort-control[data-sorted="true"] summary {
       border-color: var(--accent);
       background: var(--accent-soft);
     }
-    .student-sort-control:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .student-sort-control select {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      min-width: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
     .student-sort-control svg { display: block; width: 24px; height: 24px; pointer-events: none; }
+    .student-sort-options {
+      position: absolute;
+      inset: calc(100% + 4px) 0 auto auto;
+      z-index: 8;
+      display: grid;
+      gap: 4px;
+      min-width: max-content;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+    .student-sort-control:not([open]) .student-sort-options { display: none; }
+    .student-sort-options button { text-align: left; }
+    .student-sort-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
     [data-student-list-row][hidden], [data-student-list-empty][hidden] { display: none; }
     .checklist-layout { grid-template-columns: minmax(180px, .65fr) minmax(0, 1.35fr); }
     .student-list-identity-first, .student-list-identity-last { white-space: normal; overflow-wrap: anywhere; }
@@ -6919,19 +6929,19 @@
         return `
           <div class="student-list-tools" data-student-list-tools="${id}">
             <input type="search" data-student-list-search autocomplete="off" aria-label="Schüler suchen" placeholder="Schüler suchen" value="${escapeHtml(query)}">
-            <div class="student-sort-control" data-sorted="${Boolean(order)}" title="Schüler sortieren">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
+            <details class="student-sort-control" data-sorted="${Boolean(order)}">
+              <summary aria-label="Schüler sortieren" title="Schüler sortieren"><svg viewBox="0 0 24 24" aria-hidden="true">
                 <g fill="currentColor" font-family="system-ui, sans-serif" font-weight="700" font-size="9">
                   <text x="2" y="10">A</text><text x="2" y="20">Z</text>
                 </g>
                 <path d="M13 18V5m-2.5 2.5L13 5l2.5 2.5M20 5v13m-2.5-2.5L20 18l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <select data-student-list-order aria-label="Schüler sortieren">
-                <option value="" ${order === "" ? "selected" : ""}>Standardreihenfolge</option>
-                <option value="firstName" ${order === "firstName" ? "selected" : ""}>Nach Vorname</option>
-                <option value="lastName" ${order === "lastName" ? "selected" : ""}>Nach Nachname</option>
-              </select>
-            </div>
+              </svg></summary>
+              <div class="student-sort-options" role="group" aria-label="Sortierreihenfolge">
+                <button type="button" data-student-list-order="" aria-pressed="${order === ""}">Standardreihenfolge</button>
+                <button type="button" data-student-list-order="firstName" aria-pressed="${order === "firstName"}">Nach Vorname</button>
+                <button type="button" data-student-list-order="lastName" aria-pressed="${order === "lastName"}">Nach Nachname</button>
+              </div>
+            </details>
           </div>
           <div class="muted" data-student-list-empty="${id}" role="status" hidden>Keine passenden Schüler gefunden.</div>`;
       }
@@ -6941,7 +6951,7 @@
         const list = document.getElementById(id);
         if (!list) return;
         const query = $("[data-student-list-search]", tools).value;
-        const order = $("[data-student-list-order]", tools).value;
+        const order = $("[data-student-list-order][aria-pressed='true']", tools)?.dataset.studentListOrder || "";
         $(".student-sort-control", tools).dataset.sorted = String(Boolean(order));
         studentListSettings.set(id, { query, order });
         const terms = nameKey(query).split(/[\s,]+/).filter(Boolean);
@@ -11129,10 +11139,24 @@
         }
       });
 
-      document.addEventListener("change", (event) => {
-        if (event.target.matches("[data-student-list-order]")) {
-          updateStudentList(event.target.closest("[data-student-list-tools]"));
-        }
+      document.addEventListener("click", (event) => {
+        const control = event.target.closest(".student-sort-control");
+        $$(".student-sort-control[open]").forEach((item) => {
+          if (item !== control) item.open = false;
+        });
+        const option = event.target.closest("[data-student-list-order]");
+        if (!option || !control) return;
+        $$("[data-student-list-order]", control).forEach((item) => item.setAttribute("aria-pressed", String(item === option)));
+        updateStudentList(control.closest("[data-student-list-tools]"));
+        control.open = false;
+        $("summary", control).focus();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        const control = event.target.closest(".student-sort-control[open]");
+        if (event.key !== "Escape" || !control) return;
+        control.open = false;
+        $("summary", control).focus();
       });
 
       // Lists can be replaced when a form changes or a modal opens.
