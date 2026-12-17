@@ -3532,12 +3532,14 @@
     .grade-table .grade-category-other {
       --grade-category-bg: #e8f4ff;
       --grade-category-input: #f4faff;
+      --grade-category-average: #d5eaff;
       --grade-category-heading: #c9e5fc;
       background: var(--grade-category-bg);
     }
     .grade-table .grade-category-classwork {
       --grade-category-bg: #f1eaff;
       --grade-category-input: #faf6ff;
+      --grade-category-average: #e5d9fa;
       --grade-category-heading: #ded0f7;
       background: var(--grade-category-bg);
     }
@@ -3548,9 +3550,9 @@
     }
     .grade-table .grade-cell .grade-input:not(:focus):not(.invalid),
     .grade-table .grade-cell .grade-mask { background: var(--grade-category-input, #f6fbfd); }
-    .grade-table .grade-section-avg { background: #fff1c9; }
+    .grade-table .grade-section-avg { background: var(--grade-category-average); }
+    .grade-table th.grade-section-avg { color: var(--text); border-bottom-color: var(--grade-category-heading); }
     .grade-table .grade-total-avg { background: #ffe3a1; }
-    .grade-table th.grade-section-avg,
     .grade-table th.grade-total-avg { color: var(--text); border-bottom-color: #d9b45b; }
 
     .workspace > .panel { position: relative; }
@@ -7051,7 +7053,7 @@
               `;
             }).join("");
             return `
-              <td class="avg-cell grade-section-avg ${showGrades && isBadAverage(course, categoryAverage) ? "bad" : ""}">
+              <td class="avg-cell grade-section-avg ${category.colorClass} ${showGrades && isBadAverage(course, categoryAverage) ? "bad" : ""}">
                 ${showGrades ? formatAverage(course, categoryAverage) : `<span class="avg-mask">*</span>`}
               </td>
               ${gradeCells}
@@ -7074,7 +7076,7 @@
           <th class="grade-group-head ${category.colorClass}" colspan="${category.columns.length + 1}">▰ ${escapeHtml(category.label)}</th>
         `).join("");
         const columnHeads = categories.map((category) => `
-          <th class="avg-head grade-section-avg">Ø</th>
+          <th class="avg-head grade-section-avg ${category.colorClass}">Ø</th>
           ${category.columns.map((column) => `
             <th class="grade-head ${category.colorClass}">
               <div class="grade-title-row">
