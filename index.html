@@ -822,6 +822,7 @@
     }
 
     .avatar {
+      position: relative;
       width: 42px;
       height: 42px;
       border-radius: 50%;
@@ -835,7 +836,14 @@
       box-shadow: inset 0 -8px 14px rgba(0, 0, 0, .08);
     }
 
+    .avatar.has-photo {
+      background: transparent;
+      box-shadow: none;
+    }
+
     .avatar img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -1535,8 +1543,8 @@
       box-shadow: 0 2px 5px rgba(22, 32, 43, .14);
     }
 
-    .mark-row span,
-    .mark-row label {
+    .mark-row > span,
+    .mark-row > label {
       padding: 7px 9px;
     }
 
@@ -4833,6 +4841,12 @@
         return lastName || firstName || normalizeText(student?.name) || "Ohne Namen";
       }
 
+      function studentAvatarHtml(student, alt = "") {
+        return student.photo
+          ? `<span class="avatar has-photo"><img src="${escapeHtml(student.photo)}" alt="${escapeHtml(alt)}"></span>`
+          : `<span class="avatar">${escapeHtml(initials(student.name))}</span>`;
+      }
+
       function studentListIdentityHtml(student, clickable = true) {
         const parts = splitStudentName(student?.name || "");
         const firstName = normalizeText(student?.firstName || parts.firstName) || "Ohne Namen";
@@ -4844,7 +4858,7 @@
           : "";
         return `
           <${tag} class="student-list-identity" ${attributes} title="${escapeHtml(displayName)}">
-            <span class="avatar">${student.photo ? `<img src="${escapeHtml(student.photo)}" alt="${escapeHtml(displayName)}">` : escapeHtml(initials(student.name))}</span>
+            ${studentAvatarHtml(student, displayName)}
             <span class="student-list-identity-name">
               <span class="student-list-identity-first">${escapeHtml(firstName)}</span>
               ${lastName ? `<span class="student-list-identity-last">${escapeHtml(lastName)}</span>` : ""}
@@ -6838,7 +6852,7 @@
           const sharedBirthdate = sharedBirthdateForStudent(course, student.id);
           return `
             <div class="student-item${active}" data-student-id="${escapeHtml(student.id)}" ${studentListRowAttrs(student)} role="button" tabindex="0">
-              <span class="avatar">${student.photo ? `<img src="${escapeHtml(student.photo)}" alt="">` : escapeHtml(initials(student.name))}</span>
+              ${studentAvatarHtml(student)}
               <span class="sidebar-student-label" title="${escapeHtml(student.name)}">
                 <span class="student-name">${escapeHtml(student.firstName || student.name)}${isBirthdayToday(sharedBirthdate) ? ` <span class="birthday-line">· Geburtstag</span>` : ""}</span>
                 <span class="student-last-name muted">${escapeHtml(student.lastName || "")}</span>
@@ -7131,7 +7145,7 @@
           const position = plan.positions?.[student.id] || defaultSeatPosition(0);
           return `
             <button type="button" class="seat-tile${active}" data-seat-student="${escapeHtml(student.id)}" style="left:${Math.max(0, Number(position.x) || 0)}px; top:${Math.max(0, Number(position.y) || 0)}px; width:${tileWidth}px; min-height:${tileHeight}px; padding:8px;">
-              <span class="avatar">${student.photo ? `<img src="${escapeHtml(student.photo)}" alt="">` : escapeHtml(initials(student.name))}</span>
+              ${studentAvatarHtml(student)}
               <span class="seat-name">${escapeHtml(student.name)}</span>
             </button>
           `;
