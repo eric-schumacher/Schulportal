@@ -823,13 +823,6 @@
       font-weight: 700;
     }
 
-    .student-tools {
-      display: grid;
-      grid-template-columns: 1fr auto auto;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-
     .student-list {
       display: grid;
       gap: 6px;
@@ -3407,17 +3400,40 @@
     .toolbar { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); }
     .toolbar > *, .form-grid > *, .plain-section, .inside { min-width: 0; }
     .student-item { grid-template-columns: 48px minmax(0, 1fr) 30px; }
-    .student-tools { grid-template-columns: minmax(0, 1fr) auto; }
-    .student-tools input, .student-tools select { width: 100%; }
     .student-list-tools {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: stretch;
       gap: 8px;
       margin-bottom: 8px;
     }
-    .student-list-tools input { flex: 1 1 150px; min-width: 0; }
-    .student-list-tools select { min-width: 0; max-width: 100%; }
-    .student-list-tools.student-tools { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .student-list-tools input { width: 100%; min-width: 0; }
+    .student-sort-control {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--panel);
+      color: var(--text);
+    }
+    .student-sort-control:hover, .student-sort-control[data-sorted="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .student-sort-control:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .student-sort-control select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .student-sort-control svg { display: block; width: 24px; height: 24px; pointer-events: none; }
     [data-student-list-row][hidden], [data-student-list-empty][hidden] { display: none; }
     .checklist-layout { grid-template-columns: minmax(180px, .65fr) minmax(0, 1.35fr); }
     .student-list-identity-first, .student-list-identity-last { white-space: normal; overflow-wrap: anywhere; }
@@ -5419,7 +5435,7 @@
           return isoFromDate(date);
         };
         const students = [
-          "Mila Muster", "Elias Beispiel", "Nora Wolkenfeld", "Ben Kiesel",
+          "Mila Muster", "Elias Falkenberg", "Nora Wolkenfeld", "Ben Kiesel",
           "Lina Morgenstern", "Sam Wintertal", "Ida Sommerwald", "Jonas Lindenweg"
         ].map((name, index) => {
           const birthday = dateAt([3, -2, 11, 40, 65, 110, 150, 210][index]);
@@ -5535,6 +5551,17 @@
             student.firstName = normalizeText(student.firstName || parts.firstName);
             student.lastName = normalizeText(student.lastName || parts.lastName);
             student.name = fullStudentName(student);
+            if (course.isDemo === true && student.name === "Elias Beispiel") {
+              student.lastName = "Falkenberg";
+              student.name = fullStudentName(student);
+              const sheetCells = data.groupBooks.find((book) => normalizeText(book?.group).toLowerCase() === groupKey(course))?.studentSheet?.cells;
+              const oldKey = nameKey("Elias Beispiel");
+              const newKey = nameKey(student.name);
+              if (sheetCells?.[oldKey]) {
+                sheetCells[newKey] = { ...sheetCells[oldKey], ...sheetCells[newKey] };
+                delete sheetCells[oldKey];
+              }
+            }
             student.birthdate = normalizeBirthdate(student.birthdate || "");
             student.notes ||= "";
             student.photo ||= "";
@@ -6449,12 +6476,11 @@
         return { date: next, days: Math.round((next - today) / 86400000) };
       }
 
-      function dailyOverviewSection(title, items, emptyText, studentListId = "") {
+      function dailyOverviewSection(title, items, emptyText) {
         return `
           <section class="daily-overview-card">
             <h3>${escapeHtml(title)}</h3>
-            ${studentListId ? studentListTools(studentListId) : ""}
-            <div class="daily-overview-list" ${studentListId ? `id="${studentListId}"` : ""}>
+            <div class="daily-overview-list">
               ${items.length ? items.join("") : `<div class="daily-overview-item muted">${escapeHtml(emptyText)}</div>`}
             </div>
           </section>
@@ -6478,7 +6504,7 @@
           .filter((item) => item.next && item.next.days <= 7)
           .sort((a, b) => a.next.days - b.next.days || a.student.name.localeCompare(b.student.name, "de"))
           .map((item) => `
-            <button type="button" class="daily-overview-item daily-overview-item-button" ${studentListRowAttrs(item.student)} data-daily-student-id="${escapeHtml(item.student.id)}" data-daily-student-name="${escapeHtml(item.student.name)}" data-daily-course-id="${escapeHtml(item.courseId)}">
+            <button type="button" class="daily-overview-item daily-overview-item-button" data-daily-student-id="${escapeHtml(item.student.id)}" data-daily-student-name="${escapeHtml(item.student.name)}" data-daily-course-id="${escapeHtml(item.courseId)}">
               ${studentListIdentityHtml(item.student, false)}
               <div class="muted">${String(item.next.date.getDate()).padStart(2, "0")}.${String(item.next.date.getMonth() + 1).padStart(2, "0")}. · ${item.next.days === 0 ? "heute" : item.next.days === 1 ? "morgen" : `in ${item.next.days} Tagen`} · ${escapeHtml(item.courses.join(", "))}</div>
             </button>
@@ -6511,7 +6537,7 @@
 
         $("#dailyOverviewContent").innerHTML = `
           <div class="daily-overview-grid">
-            ${dailyOverviewSection("Geburtstage – nächste 7 Tage", birthdays, "Keine Geburtstage in den nächsten 7 Tagen.", "dailyBirthdayStudentRows")}
+            ${dailyOverviewSection("Geburtstage – nächste 7 Tage", birthdays, "Keine Geburtstage in den nächsten 7 Tagen.")}
             ${dailyOverviewSection("Termine – nächste 30 Tage", events, "Keine Termine in den nächsten 30 Tagen.")}
             ${dailyOverviewSection("Offene Checklisten", checklists, "Alle Checklisten sind erledigt.")}
           </div>
@@ -6878,16 +6904,24 @@
         return `data-student-list-row data-first-name="${escapeHtml(student.firstName || parts.firstName)}" data-last-name="${escapeHtml(student.lastName || parts.lastName)}"`;
       }
 
-      function studentListTools(id, sidebar = false) {
+      function studentListTools(id) {
         const { query = "", order = "" } = studentListSettings.get(id) || {};
         return `
-          <div class="student-list-tools${sidebar ? " student-tools" : ""}" data-student-list-tools="${id}">
+          <div class="student-list-tools" data-student-list-tools="${id}">
             <input type="search" data-student-list-search autocomplete="off" aria-label="Schüler suchen" placeholder="Schüler suchen" value="${escapeHtml(query)}">
-            <select data-student-list-order aria-label="Schüler sortieren">
-              <option value="" ${order === "" ? "selected" : ""}>Standardreihenfolge</option>
-              <option value="firstName" ${order === "firstName" ? "selected" : ""}>Nach Vorname</option>
-              <option value="lastName" ${order === "lastName" ? "selected" : ""}>Nach Nachname</option>
-            </select>
+            <div class="student-sort-control" data-sorted="${Boolean(order)}" title="Schüler sortieren">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <g fill="currentColor" font-family="system-ui, sans-serif" font-weight="700" font-size="9">
+                  <text x="2" y="10">A</text><text x="2" y="20">Z</text>
+                </g>
+                <path d="M13 18V5m-2.5 2.5L13 5l2.5 2.5M20 5v13m-2.5-2.5L20 18l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <select data-student-list-order aria-label="Schüler sortieren">
+                <option value="" ${order === "" ? "selected" : ""}>Standardreihenfolge</option>
+                <option value="firstName" ${order === "firstName" ? "selected" : ""}>Nach Vorname</option>
+                <option value="lastName" ${order === "lastName" ? "selected" : ""}>Nach Nachname</option>
+              </select>
+            </div>
           </div>
           <div class="muted" data-student-list-empty="${id}" role="status" hidden>Keine passenden Schüler gefunden.</div>`;
       }
@@ -6898,6 +6932,7 @@
         if (!list) return;
         const query = $("[data-student-list-search]", tools).value;
         const order = $("[data-student-list-order]", tools).value;
+        $(".student-sort-control", tools).dataset.sorted = String(Boolean(order));
         studentListSettings.set(id, { query, order });
         const terms = nameKey(query).split(/[\s,]+/).filter(Boolean);
         const rows = [...list.children].filter((row) => row.hasAttribute("data-student-list-row"));
@@ -7419,7 +7454,7 @@
           const dateLabel = item.student.birthdate ? `${item.student.birthdate.slice(8, 10)}.${item.student.birthdate.slice(5, 7)}.` : "";
           const when = item.days === 0 ? "heute" : item.days === 1 ? "morgen" : `in ${item.days} Tagen`;
           return `
-            <button type="button" class="compact-line" ${studentListRowAttrs(item.student)} data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
+            <button type="button" class="compact-line" data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
               ${studentListIdentityHtml(item.student, false)}
               <span class="muted">${dateLabel} · ${when}</span>
             </button>
@@ -7429,7 +7464,7 @@
           const dateLabel = item.student.birthdate ? `${item.student.birthdate.slice(8, 10)}.${item.student.birthdate.slice(5, 7)}.` : "";
           const when = item.days === -1 ? "gestern" : `vor ${Math.abs(item.days)} Tagen`;
           return `
-            <button type="button" class="compact-line" ${studentListRowAttrs(item.student)} data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
+            <button type="button" class="compact-line" data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
               ${studentListIdentityHtml(item.student, false)}
               <span class="muted">${dateLabel} · ${when}</span>
             </button>
@@ -7457,12 +7492,10 @@
             <section class="plain-section coursebook-card" data-coursebook-card="birthdays" draggable="true">
               <header>Anstehende Geburtstage</header>
               <div class="inside data-list">
-                ${studentListTools("upcomingBirthdayStudentRows")}
-                <div class="data-list" id="upcomingBirthdayStudentRows">${upcomingRows || `<span class="muted">In den nächsten 15 Tagen steht nichts an.</span>`}</div>
+                <div class="data-list">${upcomingRows || `<span class="muted">In den nächsten 15 Tagen steht nichts an.</span>`}</div>
                 <hr style="border:0; border-top:1px solid var(--line); margin:8px 0;">
                 <strong>Vergangene Geburtstage</strong>
-                ${studentListTools("recentBirthdayStudentRows")}
-                <div class="data-list" id="recentBirthdayStudentRows">${recentRows || `<span class="muted">In den letzten 7 Tagen gab es keine Geburtstage.</span>`}</div>
+                <div class="data-list">${recentRows || `<span class="muted">In den letzten 7 Tagen gab es keine Geburtstage.</span>`}</div>
               </div>
             </section>
           `,
@@ -11052,7 +11085,7 @@
         addChecklistFromModal();
       });
 
-      $("#sidebarStudentTools").innerHTML = studentListTools("studentList", true);
+      $("#sidebarStudentTools").innerHTML = studentListTools("studentList");
 
       document.addEventListener("input", (event) => {
         if (event.target.matches("[data-student-list-search]")) {
