@@ -3356,7 +3356,17 @@
     .toolbar > *, .form-grid > *, .plain-section, .inside { min-width: 0; }
     .student-item { grid-template-columns: 48px minmax(0, 1fr) 30px; }
     .student-tools { grid-template-columns: minmax(0, 1fr) auto; }
-    .student-tools #studentSearch { grid-column: 1 / -1; }
+    .student-tools input, .student-tools select { width: 100%; }
+    .student-list-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .student-list-tools input { flex: 1 1 150px; min-width: 0; }
+    .student-list-tools select { min-width: 0; max-width: 100%; }
+    .student-list-tools.student-tools { display: grid; grid-template-columns: minmax(0, 1fr); }
+    [data-student-list-row][hidden], [data-student-list-empty][hidden] { display: none; }
     .checklist-layout { grid-template-columns: minmax(180px, .65fr) minmax(0, 1.35fr); }
     .student-list-identity-first, .student-list-identity-last { white-space: normal; overflow-wrap: anywhere; }
     .modal { max-height: calc(100dvh - 32px); max-width: 100%; }
@@ -3819,14 +3829,7 @@
           </div>
         </div>
         <div class="panel-body">
-          <div class="student-tools">
-            <input id="studentSearch" autocomplete="off" placeholder="Suchen">
-            <select id="studentSortSelect" title="Sortieren nach">
-              <option value="last">Nachname</option>
-              <option value="first">Vorname</option>
-            </select>
-            <button type="button" id="sortStudentsBtn" title="Alphabetisch sortieren">A-Z</button>
-          </div>
+          <div id="sidebarStudentTools"></div>
           <div id="studentList" class="student-list"></div>
         </div>
         <div class="column-resizer" id="studentsResizer" role="separator" aria-orientation="vertical" aria-label="Breite von Schülern und Arbeitsbereich ändern" aria-controls="studentsPanel mainContent" tabindex="0" title="Griff gedrückt halten und seitlich ziehen · Doppelklick zum Zurücksetzen"></div>
@@ -4429,10 +4432,8 @@
         calendarMode: "month",
         calendarDate: todayIso(),
         calendarFocusEventId: null,
-        studentSortMode: "last",
         studentImportRows: [],
         studentImportFileName: "",
-        search: ""
       };
 
       function uid(prefix) {
@@ -6334,11 +6335,12 @@
         return { date: next, days: Math.round((next - today) / 86400000) };
       }
 
-      function dailyOverviewSection(title, items, emptyText) {
+      function dailyOverviewSection(title, items, emptyText, studentListId = "") {
         return `
           <section class="daily-overview-card">
             <h3>${escapeHtml(title)}</h3>
-            <div class="daily-overview-list">
+            ${studentListId ? studentListTools(studentListId) : ""}
+            <div class="daily-overview-list" ${studentListId ? `id="${studentListId}"` : ""}>
               ${items.length ? items.join("") : `<div class="daily-overview-item muted">${escapeHtml(emptyText)}</div>`}
             </div>
           </section>
@@ -6362,7 +6364,7 @@
           .filter((item) => item.next && item.next.days <= 7)
           .sort((a, b) => a.next.days - b.next.days || a.student.name.localeCompare(b.student.name, "de"))
           .map((item) => `
-            <button type="button" class="daily-overview-item daily-overview-item-button" data-daily-student-id="${escapeHtml(item.student.id)}" data-daily-student-name="${escapeHtml(item.student.name)}" data-daily-course-id="${escapeHtml(item.courseId)}">
+            <button type="button" class="daily-overview-item daily-overview-item-button" ${studentListRowAttrs(item.student)} data-daily-student-id="${escapeHtml(item.student.id)}" data-daily-student-name="${escapeHtml(item.student.name)}" data-daily-course-id="${escapeHtml(item.courseId)}">
               ${studentListIdentityHtml(item.student, false)}
               <div class="muted">${String(item.next.date.getDate()).padStart(2, "0")}.${String(item.next.date.getMonth() + 1).padStart(2, "0")}. · ${item.next.days === 0 ? "heute" : item.next.days === 1 ? "morgen" : `in ${item.next.days} Tagen`} · ${escapeHtml(item.courses.join(", "))}</div>
             </button>
@@ -6395,7 +6397,7 @@
 
         $("#dailyOverviewContent").innerHTML = `
           <div class="daily-overview-grid">
-            ${dailyOverviewSection("Geburtstage – nächste 7 Tage", birthdays, "Keine Geburtstage in den nächsten 7 Tagen.")}
+            ${dailyOverviewSection("Geburtstage – nächste 7 Tage", birthdays, "Keine Geburtstage in den nächsten 7 Tagen.", "dailyBirthdayStudentRows")}
             ${dailyOverviewSection("Termine – nächste 30 Tage", events, "Keine Termine in den nächsten 30 Tagen.")}
             ${dailyOverviewSection("Offene Checklisten", checklists, "Alle Checklisten sind erledigt.")}
           </div>
@@ -6717,10 +6719,60 @@
         }).join("") || `<div class="empty-state">Noch kein Kurs. Tippe oben auf +.</div>`;
       }
 
+      const studentListSettings = new Map();
+      const studentRowOrder = new WeakMap();
+      const studentNameCollator = new Intl.Collator("de", { sensitivity: "base" });
+
+      function studentListRowAttrs(student) {
+        const parts = splitStudentName(student.name);
+        return `data-student-list-row data-first-name="${escapeHtml(student.firstName || parts.firstName)}" data-last-name="${escapeHtml(student.lastName || parts.lastName)}"`;
+      }
+
+      function studentListTools(id, sidebar = false) {
+        const { query = "", order = "" } = studentListSettings.get(id) || {};
+        return `
+          <div class="student-list-tools${sidebar ? " student-tools" : ""}" data-student-list-tools="${id}">
+            <input type="search" data-student-list-search autocomplete="off" aria-label="Schüler suchen" placeholder="Schüler suchen" value="${escapeHtml(query)}">
+            <select data-student-list-order aria-label="Schüler sortieren">
+              <option value="" ${order === "" ? "selected" : ""}>Standardreihenfolge</option>
+              <option value="firstName" ${order === "firstName" ? "selected" : ""}>Nach Vorname</option>
+              <option value="lastName" ${order === "lastName" ? "selected" : ""}>Nach Nachname</option>
+            </select>
+          </div>
+          <div class="muted" data-student-list-empty="${id}" role="status" hidden>Keine passenden Schüler gefunden.</div>`;
+      }
+
+      function updateStudentList(tools) {
+        const id = tools.dataset.studentListTools;
+        const list = document.getElementById(id);
+        if (!list) return;
+        const query = $("[data-student-list-search]", tools).value;
+        const order = $("[data-student-list-order]", tools).value;
+        studentListSettings.set(id, { query, order });
+        const terms = nameKey(query).split(/[\s,]+/).filter(Boolean);
+        const rows = [...list.children].filter((row) => row.hasAttribute("data-student-list-row"));
+        let visible = 0;
+        rows.forEach((row, index) => {
+          if (!studentRowOrder.has(row)) studentRowOrder.set(row, index);
+          const name = nameKey(`${row.dataset.firstName} ${row.dataset.lastName}`);
+          row.hidden = !terms.every((term) => name.includes(term));
+          if (!row.hidden) visible += 1;
+        });
+        const other = order === "firstName" ? "lastName" : "firstName";
+        const sorted = [...rows].sort((a, b) => {
+          if (!order) return studentRowOrder.get(a) - studentRowOrder.get(b);
+          return studentNameCollator.compare(a.dataset[order], b.dataset[order])
+            || studentNameCollator.compare(a.dataset[other], b.dataset[other]);
+        });
+        if (sorted.some((row, index) => row !== rows[index])) sorted.forEach((row) => list.append(row));
+        $(`[data-student-list-empty="${id}"]`).hidden = visible > 0 || !rows.length;
+      }
+
       function renderStudents(...args) { return keepScrollWhile(() => { renderStudentsContent(...args); scheduleSidebarLabelFit(); }); }
 
       function renderStudentsContent(course) {
         if (!course) {
+          $("[data-student-list-empty='studentList']").hidden = true;
           $("#studentCount").textContent = "0";
           $("#studentList").innerHTML = `<div class="empty-state">Bitte zuerst einen Kurs anlegen.</div>`;
           return;
@@ -6728,13 +6780,11 @@
         const selected = currentStudent(course);
         if (!view.selectedStudentId && selected) view.selectedStudentId = selected.id;
         $("#studentCount").textContent = `${course.students.length}`;
-        const needle = view.search.toLowerCase();
-        const students = course.students.filter((student) => student.name.toLowerCase().includes(needle));
-        $("#studentList").innerHTML = students.map((student, index) => {
+        $("#studentList").innerHTML = course.students.map((student) => {
           const active = student.id === view.selectedStudentId ? " active" : "";
           const sharedBirthdate = sharedBirthdateForStudent(course, student.id);
           return `
-            <div class="student-item${active}" data-student-id="${escapeHtml(student.id)}" role="button" tabindex="0">
+            <div class="student-item${active}" data-student-id="${escapeHtml(student.id)}" ${studentListRowAttrs(student)} role="button" tabindex="0">
               <span class="avatar">${student.photo ? `<img src="${escapeHtml(student.photo)}" alt="">` : escapeHtml(initials(student.name))}</span>
               <span class="sidebar-student-label" title="${escapeHtml(student.name)}">
                 <span class="student-name">${escapeHtml(student.firstName || student.name)}${isBirthdayToday(sharedBirthdate) ? ` <span class="birthday-line">· Geburtstag</span>` : ""}</span>
@@ -6743,7 +6793,8 @@
               <button type="button" class="item-menu-button" data-open-student-menu="${escapeHtml(student.id)}" title="Schülermenü"><span>...</span></button>
             </div>
           `;
-        }).join("") || `<div class="empty-state">Keine passenden Schüler gefunden.</div>`;
+        }).join("") || `<div class="empty-state">Noch keine Schüler vorhanden.</div>`;
+        updateStudentList($("[data-student-list-tools='studentList']"));
       }
 
       function renderTabs() {
@@ -6804,7 +6855,7 @@
           const avgAll = averageFor(course, student.id, "all");
           const studentIdentity = studentListIdentityHtml(student);
           return `
-            <tr class="${privacyActive && showGrades ? "privacy-revealed" : ""}" data-grade-privacy-student="${escapeHtml(student.id)}">
+            <tr ${studentListRowAttrs(student)} class="${privacyActive && showGrades ? "privacy-revealed" : ""}" data-grade-privacy-student="${escapeHtml(student.id)}">
               <td class="name-col student-cell">
                 ${studentIdentity}
               </td>
@@ -6844,6 +6895,7 @@
               </button>
             </div>
           </div>
+          ${studentListTools("gradeStudentRows")}
           <div class="table-wrap">
             <table class="grade-table${privacyActive ? " privacy-active" : ""}">
               <thead>
@@ -6856,7 +6908,7 @@
                   ${columnHeads}
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="gradeStudentRows">
                 ${rows || `<tr><td class="name-col student-cell">Keine Schüler</td><td class="grade-cell" colspan="${bodyColspan}">Bitte links Schüler hinzufügen.</td></tr>`}
               </tbody>
             </table>
@@ -6880,7 +6932,7 @@
           const materialCount = materialBaseCount + (materialMissing.has(student.id) ? 1 : 0);
           const studentDisplay = studentListIdentityHtml(student);
           return `
-          <div class="mark-row">
+          <div class="mark-row" ${studentListRowAttrs(student)}>
             ${studentDisplay}
             <label class="absence-mark-cell" title="${escapeHtml(labels.homeworkLong)} · bisher ${homeworkCount}">
               <input type="checkbox" name="homeworkMissing" aria-label="${escapeHtml(labels.homeworkLong)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" data-absence-base-count="${homeworkBaseCount}" ${homeworkMissing.has(student.id) ? "checked" : ""}>
@@ -6898,7 +6950,8 @@
             <div class="form-grid">
               <label>Datum<input type="date" name="date" value="${escapeHtml(formValues?.date || todayIso())}" required></label>
               <label>Notiz<input name="note" value="${escapeHtml(formValues?.note || "")}" placeholder="z. B. AB 3 / Buch S. 48"></label>
-              <div class="full mark-table">
+              <div class="full">${studentListTools("trackingStudentRows")}</div>
+            <div class="full mark-table" id="trackingStudentRows">
                 <div class="mark-row head">
                   <span>Schüler</span>
                   <span>${escapeHtml(labels.homeworkShort)}</span>
@@ -6950,7 +7003,7 @@
         const homeworkMissing = new Set(entry.homeworkMissing || []);
         const materialMissing = new Set(entry.materialMissing || []);
         const rows = course.students.map((student) => `
-          <div class="mark-row">
+          <div class="mark-row" ${studentListRowAttrs(student)}>
             ${studentListIdentityHtml(student)}
             <label title="${escapeHtml(labels.homeworkLong)}">
               <input type="checkbox" name="homeworkMissing" aria-label="${escapeHtml(labels.homeworkLong)} – ${escapeHtml(student.name)}" value="${escapeHtml(student.id)}" ${homeworkMissing.has(student.id) ? "checked" : ""}>
@@ -6964,7 +7017,8 @@
           <form class="tracking-modal-edit form-grid" id="trackingDetailsForm">
             <label>Datum<input type="date" name="date" value="${escapeHtml(entry.date || todayIso())}" required></label>
             <label>Notiz<input name="note" value="${escapeHtml(entry.note || "")}" placeholder="z. B. AB 3 / Buch S. 48"></label>
-            <div class="full mark-table">
+            <div class="full">${studentListTools("trackingEditStudentRows")}</div>
+            <div class="full mark-table" id="trackingEditStudentRows">
               <div class="mark-row head">
                 <span>Schüler</span>
                 <span>${escapeHtml(labels.homeworkShort)}</span>
@@ -7132,12 +7186,13 @@
           const cells = sheet.columns.map((column) => `
             <td><input class="sheet-cell-input" data-sheet-row="${escapeHtml(rowKey)}" data-sheet-column="${escapeHtml(column.id)}" value="${escapeHtml(row[column.id] || "")}"></td>
           `).join("");
-          return `<tr><td class="sheet-student">${escapeHtml(lastFirstStudentName(student))}</td>${cells}</tr>`;
+          return `<tr ${studentListRowAttrs(student)}><td class="sheet-student">${escapeHtml(lastFirstStudentName(student))}</td>${cells}</tr>`;
         }).join("");
         $("#coursebookSheetContent").innerHTML = `
+          ${studentListTools("sheetStudentRows")}
           <table class="coursebook-sheet">
             <thead><tr><th class="sheet-student">Schüler</th>${headers}</tr></thead>
-            <tbody>${rows || `<tr><td class="sheet-student">Keine Schüler</td></tr>`}</tbody>
+            <tbody id="sheetStudentRows">${rows || `<tr><td class="sheet-student">Keine Schüler</td></tr>`}</tbody>
           </table>
         `;
       }
@@ -7175,7 +7230,7 @@
           const dateLabel = item.student.birthdate ? `${item.student.birthdate.slice(8, 10)}.${item.student.birthdate.slice(5, 7)}.` : "";
           const when = item.days === 0 ? "heute" : item.days === 1 ? "morgen" : `in ${item.days} Tagen`;
           return `
-            <button type="button" class="compact-line" data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
+            <button type="button" class="compact-line" ${studentListRowAttrs(item.student)} data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
               ${studentListIdentityHtml(item.student, false)}
               <span class="muted">${dateLabel} · ${when}</span>
             </button>
@@ -7185,7 +7240,7 @@
           const dateLabel = item.student.birthdate ? `${item.student.birthdate.slice(8, 10)}.${item.student.birthdate.slice(5, 7)}.` : "";
           const when = item.days === -1 ? "gestern" : `vor ${Math.abs(item.days)} Tagen`;
           return `
-            <button type="button" class="compact-line" data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
+            <button type="button" class="compact-line" ${studentListRowAttrs(item.student)} data-open-birthday-student="${escapeHtml(item.student.id)}" data-open-birthday-name="${escapeHtml(item.student.name)}">
               ${studentListIdentityHtml(item.student, false)}
               <span class="muted">${dateLabel} · ${when}</span>
             </button>
@@ -7213,10 +7268,12 @@
             <section class="plain-section coursebook-card" data-coursebook-card="birthdays" draggable="true">
               <header>Anstehende Geburtstage</header>
               <div class="inside data-list">
-                ${upcomingRows || `<span class="muted">In den nächsten 15 Tagen steht nichts an.</span>`}
+                ${studentListTools("upcomingBirthdayStudentRows")}
+                <div class="data-list" id="upcomingBirthdayStudentRows">${upcomingRows || `<span class="muted">In den nächsten 15 Tagen steht nichts an.</span>`}</div>
                 <hr style="border:0; border-top:1px solid var(--line); margin:8px 0;">
                 <strong>Vergangene Geburtstage</strong>
-                ${recentRows || `<span class="muted">In den letzten 7 Tagen gab es keine Geburtstage.</span>`}
+                ${studentListTools("recentBirthdayStudentRows")}
+                <div class="data-list" id="recentBirthdayStudentRows">${recentRows || `<span class="muted">In den letzten 7 Tagen gab es keine Geburtstage.</span>`}</div>
               </div>
             </section>
           `,
@@ -7292,7 +7349,7 @@
             `;
           }).join("");
           return `
-            <tr>
+            <tr ${studentListRowAttrs(student)}>
               <td class="student-cell">${studentListIdentityHtml(student)}</td>
               ${cells}
             </tr>
@@ -7306,6 +7363,7 @@
         const colspan = Math.max(1, groupCourses.length * 2 + 1);
 
         $("#mainContent").innerHTML = `
+          ${studentListTools("overviewStudentRows")}
           <div class="table-wrap">
             <table class="tracking-table">
               <thead>
@@ -7317,7 +7375,7 @@
                   ${subHeads}
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="overviewStudentRows">
                 ${rows || `<tr><td colspan="${colspan}"><div class="empty-state">Bitte links Schüler hinzufügen.</div></td></tr>`}
               </tbody>
             </table>
@@ -7361,7 +7419,7 @@
           const rows = visibleStudents.map((student) => {
             const studentDisplay = studentListIdentityHtml(student);
             return `
-              <div class="mark-row">
+              <div class="mark-row" ${studentListRowAttrs(student)}>
                 ${studentDisplay}
                 <label title="Erledigt">
                   <input type="checkbox" data-check-student="${escapeHtml(student.id)}" ${selected.done.includes(student.id) ? "checked" : ""}>
@@ -7382,7 +7440,8 @@
                 </div>
               </header>
               <div class="inside stack">
-                <div class="mark-table">
+                ${studentListTools("checklistStudentRows")}
+                <div class="mark-table" id="checklistStudentRows">
                   <div class="mark-row head">
                     <span>Schüler</span>
                     <span>Fertig</span>
@@ -9042,9 +9101,10 @@
           step.innerHTML = `${switcher}
             <div class="muted">${escapeHtml(column.title)} · ${missing} von ${course.students.length} ohne Note</div>
             <label class="checkbox-row"><input type="checkbox" id="gradeOnlyMissingToggle" ${view.gradeOnlyMissing ? "checked" : ""}>Nur Schüler ohne Note anzeigen</label>
+            ${studentListTools("gradeClassList")}
             <div id="gradeClassList" class="grade-class-list" aria-label="Schüler auswählen">
               ${students.map((student) => `
-                <button type="button" class="grade-class-student" data-grade-student="${escapeHtml(student.id)}">
+                <button type="button" class="grade-class-student" ${studentListRowAttrs(student)} data-grade-student="${escapeHtml(student.id)}">
                   ${studentListIdentityHtml(student, false)}
                   <span class="grade-class-value">${gradeHasEntry(column, student.id) ? escapeHtml(column.grades[student.id]) : "Ohne Note"}</span>
                 </button>`).join("") || '<div class="empty-state">' + (course.students.length ? 'Alle Schüler haben eine Note.' : 'Es sind noch keine Schüler in diesem Kurs.') + '</div>'}
@@ -10601,25 +10661,30 @@
         addChecklistFromModal();
       });
 
-      $("#studentSearch").addEventListener("input", (event) => {
-        view.search = event.target.value;
-        renderStudents(currentCourse());
+      $("#sidebarStudentTools").innerHTML = studentListTools("studentList", true);
+
+      document.addEventListener("input", (event) => {
+        if (event.target.matches("[data-student-list-search]")) {
+          updateStudentList(event.target.closest("[data-student-list-tools]"));
+        }
       });
 
-      $("#studentSortSelect").addEventListener("change", (event) => {
-        view.studentSortMode = event.target.value || "last";
+      document.addEventListener("change", (event) => {
+        if (event.target.matches("[data-student-list-order]")) {
+          updateStudentList(event.target.closest("[data-student-list-tools]"));
+        }
       });
 
-      $("#sortStudentsBtn").addEventListener("click", () => {
-        const course = currentCourse();
-        course.students.sort((a, b) => {
-          const primaryA = view.studentSortMode === "first" ? a.firstName || a.name : a.lastName || a.name;
-          const primaryB = view.studentSortMode === "first" ? b.firstName || b.name : b.lastName || b.name;
-          return primaryA.localeCompare(primaryB, "de") || a.name.localeCompare(b.name, "de");
-        });
-        save();
-        render();
-      });
+      // Lists can be replaced when a form changes or a modal opens.
+      new MutationObserver((changes) => {
+        for (const change of changes) {
+          for (const node of change.addedNodes) {
+            if (!(node instanceof Element) || !node.isConnected) continue;
+            if (node.matches("[data-student-list-tools]")) updateStudentList(node);
+            node.querySelectorAll("[data-student-list-tools]").forEach(updateStudentList);
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
 
       $("#importStudentsBtn").addEventListener("click", () => $("#studentImportFile").click());
 
