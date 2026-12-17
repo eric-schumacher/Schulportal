@@ -3889,9 +3889,82 @@
           <label>
             Fach
             <select id="courseSubjectSelect">
-              <option value="Mathematik">Mathematik</option>
-              <option value="Sport">Sport</option>
-              <option value="Tutorenstunde">Tutorenstunde</option>
+              <option>Alevitische Religion</option>
+              <option>Altgriechisch</option>
+              <option>Arbeitslehre</option>
+              <option>Astronomie</option>
+              <option>Bildende Kunst</option>
+              <option>Biologie</option>
+              <option>Chemie</option>
+              <option>Chinesisch</option>
+              <option>Darstellendes Spiel</option>
+              <option>Deutsch</option>
+              <option>Deutsch als Zweitsprache</option>
+              <option>Englisch</option>
+              <option>Erdkunde</option>
+              <option>Ernährung</option>
+              <option>Erziehungswissenschaft</option>
+              <option>Ethik</option>
+              <option>Evangelische Religion</option>
+              <option>Französisch</option>
+              <option>Geschichte</option>
+              <option>Gesellschaftslehre</option>
+              <option>Gesundheit</option>
+              <option>Hauswirtschaft und Sozialwesen</option>
+              <option>Herkunftssprachenunterricht</option>
+              <option>Informatik</option>
+              <option>Islamische Religion</option>
+              <option>Italienisch</option>
+              <option>Jüdische Religion</option>
+              <option>Katholische Religion</option>
+              <option>Kommunikation und Medien</option>
+              <option>Latein</option>
+              <option>Mathematik</option>
+              <option>Medienbildung</option>
+              <option>MINT</option>
+              <option>Musik</option>
+              <option>Naturwissenschaften</option>
+              <option>Orthodoxe Religion</option>
+              <option>Pädagogik</option>
+              <option>Philosophie</option>
+              <option>Physik</option>
+              <option>Psychologie</option>
+              <option>Rechnungswesen</option>
+              <option>Recht</option>
+              <option>Religion</option>
+              <option>Russisch</option>
+              <option>Sachunterricht</option>
+              <option>Sozialkunde</option>
+              <option>Sozialkunde/Wirtschaftslehre</option>
+              <option>Spanisch</option>
+              <option>Sport</option>
+              <option>Technik</option>
+              <option>Technik und Naturwissenschaften</option>
+              <option>Tutorenstunde</option>
+              <option>Wirtschaft und Verwaltung</option>
+              <option>Wirtschaftsinformatik</option>
+              <option>Wirtschaftslehre</option>
+              <option>Wirtschaftswissenschaften</option>
+              <option value="__custom__">Eigenes Fach eingeben …</option>
+            </select>
+          </label>
+          <label id="courseCustomSubjectField" class="hidden">
+            Eigenes Fach
+            <input id="courseCustomSubjectInput" autocomplete="off" disabled>
+          </label>
+          <label>
+            Werden Klassenarbeiten geschrieben?
+            <select id="courseClassworkSelect">
+              <option value="yes">Ja</option>
+              <option value="no">Nein</option>
+            </select>
+          </label>
+          <label>
+            Notensystem
+            <select id="courseGradingScaleSelect">
+              <option value="grades-plus-minus">Noten 1–6 mit Plus/Minus</option>
+              <option value="grades-whole">Noten 1–6 ohne Plus/Minus</option>
+              <option value="points">0–15 Punkte</option>
             </select>
           </label>
           <button type="submit" class="primary">Kurs erstellen</button>
@@ -4818,7 +4891,12 @@
         return subject === "mathematik" || name.includes("mathe") || name.includes("mathematik");
       }
 
+      function courseHasClasswork(course) {
+        return course?.hasClasswork ?? !isSportCourse(course);
+      }
+
       function isUpperSchoolCourse(course) {
+        if (course?.gradingScale) return course.gradingScale === "points";
         const text = `${normalizeText(course?.group)} ${normalizeText(course?.name)}`;
         return /(^|\D)(11|12|13)(\D|$)/.test(text);
       }
@@ -5329,7 +5407,7 @@
             column.id ||= uid("g");
             column.title ||= "Leistung";
             column.category ||= "Leistung";
-            if (isSportCourse(course)) column.category = "sonstige Leistung";
+            if (!courseHasClasswork(course)) column.category = "sonstige Leistung";
             column.date ||= todayIso();
             column.half = String(column.half || "1");
             column.weight = Number(column.weight || 1);
@@ -5732,21 +5810,23 @@
         return Number.NaN;
       }
 
-      function parseGradeForCourse(course, value) {
+      function parseGradeForCourse(course, value, calculated = false) {
         const text = normalizeText(value).replace(",", ".");
         if (!text || text === "/" || ["e", "a"].includes(text.toLowerCase())) return null;
         if (isUpperSchoolCourse(course)) {
           const numeric = Number(text);
+          if (course?.gradingScale === "points" && !calculated && !/^(?:[0-9]|1[0-5])$/.test(text)) return Number.NaN;
           if (!Number.isNaN(numeric) && numeric >= 0 && numeric <= 15) return numeric;
           return Number.NaN;
         }
+        if (course?.gradingScale === "grades-whole" && !calculated && !/^[1-6]$/.test(text)) return Number.NaN;
         return parseGrade(text);
       }
 
-      function isInvalidGrade(value, course = currentCourse()) {
+      function isInvalidGrade(value, course = currentCourse(), calculated = false) {
         const text = normalizeText(value);
         if (!text || text === "/") return false;
-        return Number.isNaN(parseGradeForCourse(course, text));
+        return Number.isNaN(parseGradeForCourse(course, text, calculated));
       }
 
       function isBadAverage(course, value) {
@@ -5764,6 +5844,7 @@
 
       function averageFor(course, studentId, half = "all") {
         if (isUpperSchoolCourse(course)) {
+          if (!courseHasClasswork(course)) return averageForCategory(course, studentId, "sonstige Leistung", half);
           const classwork = averageForCategory(course, studentId, "Klassenarbeit", half);
           const other = averageForCategory(course, studentId, "sonstige Leistung", half);
           if (classwork != null && other != null) return roundUpperSchoolPoint((classwork * 1 + other * 2) / 3);
@@ -5773,7 +5854,7 @@
         let weight = 0;
         course.gradeColumns.forEach((column) => {
           if (half !== "all" && String(column.half) !== half) return;
-          const value = parseGradeForCourse(course, column.grades?.[studentId]);
+          const value = parseGradeForCourse(course, column.grades?.[studentId], column.autoEpo || column.autoOral);
           if (value == null || Number.isNaN(value)) return;
           const w = Number(column.weight) > 0 ? Number(column.weight) : 1;
           sum += value * w;
@@ -5788,11 +5869,11 @@
       }
 
       function effectiveGradeCategoryKey(course, category) {
-        return isSportCourse(course) ? "sonstige Leistung" : gradeCategoryKey(category);
+        return courseHasClasswork(course) ? gradeCategoryKey(category) : "sonstige Leistung";
       }
 
       function gradeCategoriesForCourse(course) {
-        return isSportCourse(course) ? ["sonstige Leistung"] : ["sonstige Leistung", "Klassenarbeit"];
+        return courseHasClasswork(course) ? ["sonstige Leistung", "Klassenarbeit"] : ["sonstige Leistung"];
       }
 
       function setGradeCategoryOptions(select, course, selectedValue) {
@@ -5818,7 +5899,7 @@
         let weight = 0;
         columns.forEach((column) => {
           if (half !== "all" && String(column.half) !== half) return;
-          const value = parseGradeForCourse(course, column.grades?.[studentId]);
+          const value = parseGradeForCourse(course, column.grades?.[studentId], column.autoEpo || column.autoOral);
           if (value == null || Number.isNaN(value)) return;
           const w = Number(column.weight) > 0 ? Number(column.weight) : 1;
           sum += value * w;
@@ -6702,7 +6783,7 @@
                 </td>
               `;
               }
-              const invalid = isInvalidGrade(value, course) ? " invalid" : "";
+              const invalid = isInvalidGrade(value, course, column.autoEpo || column.autoOral) ? " invalid" : "";
               const autoEpo = (column.autoEpo || column.autoOral) ? " auto-epo" : "";
               const readonly = (column.autoEpo || column.autoOral) ? ` readonly title="Automatisch berechnet"` : "";
               const maxLength = isUpperSchoolCourse(course) ? 2 : 5;
@@ -7244,6 +7325,14 @@
         `;
       }
 
+      function removeChecklist(course, list) {
+        course.checklists = course.checklists.filter((item) => item.id !== list.id);
+        view.selectedChecklistId = null;
+        view.selectedChecklistCourseId = null;
+        save();
+        render();
+      }
+
       function renderChecklists(...args) { return keepScrollWhile(() => renderChecklistsContent(...args)); }
 
       function renderChecklistsContent(course) {
@@ -7353,7 +7442,7 @@
         }).join("");
         return `
           <section class="plain-section">
-            <header><button type="button" class="section-title-button" data-open-epo-details>EPO</button></header>
+            <header><button type="button" class="section-title-button" data-open-epo-details>Kurzrückmeldung</button></header>
             <div class="inside">
               <div class="epo-summary">
                 <span>${escapeHtml(epoPeriodLabel(periodKey))} · ${escapeHtml(periodRange)}</span>
@@ -7566,7 +7655,7 @@
           $("#mainContent").innerHTML = `<div class="empty-state">Bitte links einen Schüler hinzufügen.</div>`;
           return;
         }
-        const summaryCategories = ["Klassenarbeit", "sonstige Leistung"].filter((key) => !isSportCourse(course) || key !== "Klassenarbeit");
+        const summaryCategories = ["Klassenarbeit", "sonstige Leistung"].filter((key) => courseHasClasswork(course) || key !== "Klassenarbeit");
         const gradeSummaries = summaryCategories.map((key) => {
           const average = averageForCategory(course, student.id, key);
           const active = view.expandedGradeCategory === key ? " active" : "";
@@ -7584,7 +7673,7 @@
         const expandedColumns = view.expandedGradeCategory ? gradeColumnsForCategory(course, view.expandedGradeCategory) : [];
         const expandedGrades = expandedColumns.map((column) => {
           const raw = column.grades?.[student.id] || "/";
-          const parsed = parseGradeForCourse(course, raw);
+          const parsed = parseGradeForCourse(course, raw, column.autoEpo || column.autoOral);
           return `
             <div class="data-line">
               <span class="muted">${formatDate(column.date)}</span>
@@ -7907,7 +7996,7 @@
         renderMain(course);
       }
 
-      function addCourse(className, subject) {
+      function addCourse(className, subject, { hasClasswork, gradingScale }) {
         const group = normalizeText(className);
         const courseSubject = normalizeText(subject) || "Mathematik";
         const name = courseNameFromParts(group, courseSubject);
@@ -7916,6 +8005,8 @@
           name,
           group,
           subject: courseSubject,
+          hasClasswork,
+          gradingScale,
           color: "#0b6d8d",
           students: [],
           gradeColumns: [],
@@ -8694,10 +8785,22 @@
         renderNotes(course);
       }
 
+      function syncCourseSubjectField() {
+        const custom = $("#courseSubjectSelect").value === "__custom__";
+        const input = $("#courseCustomSubjectInput");
+        $("#courseCustomSubjectField").classList.toggle("hidden", !custom);
+        input.required = custom;
+        input.disabled = !custom;
+      }
+
       function openNewCourseModal() {
         $("#courseModal").classList.remove("hidden");
         $("#courseNameInput").value = "";
         $("#courseSubjectSelect").value = "Mathematik";
+        $("#courseCustomSubjectInput").value = "";
+        $("#courseClassworkSelect").value = "yes";
+        $("#courseGradingScaleSelect").value = "grades-plus-minus";
+        syncCourseSubjectField();
         $("#courseNameInput").focus();
       }
 
@@ -8751,7 +8854,9 @@
       const upperSchoolPointChoices = [...Array.from({ length: 16 }, (_, index) => String(15 - index)), ...absenceGradeChoices];
 
       function gradeChoicesForCourse(course) {
-        return isUpperSchoolCourse(course) ? upperSchoolPointChoices : gradeChoices;
+        if (isUpperSchoolCourse(course)) return upperSchoolPointChoices;
+        if (course?.gradingScale === "grades-whole") return gradeChoices.filter((grade) => !/[+-]$/.test(grade));
+        return gradeChoices;
       }
 
       function openGradeModal() {
@@ -8762,7 +8867,7 @@
         $("#gradeSetupForm").classList.remove("hidden");
         $("#gradeEntryStep").classList.add("hidden");
         $("#gradeModalTitle").value = "";
-        setGradeCategoryOptions($("#gradeModalCategory"), course, isSportCourse(course) ? "sonstige Leistung" : "Klassenarbeit");
+        setGradeCategoryOptions($("#gradeModalCategory"), course, courseHasClasswork(course) ? "Klassenarbeit" : "sonstige Leistung");
         $("#gradeModalDate").value = todayIso();
         $("#gradeModalHalf").value = "1";
         $("#gradeModalWeight").value = "1";
@@ -8801,7 +8906,7 @@
           const raw = normalizeText(column.grades?.[student.id]);
           if (!raw || raw === "/") { missing += 1; return; }
           if (["e", "a"].includes(raw.toLowerCase())) { special += 1; return; }
-          const value = parseGradeForCourse(course, raw);
+          const value = parseGradeForCourse(course, raw, column.autoEpo || column.autoOral);
           if (value == null || !Number.isFinite(value)) { invalid += 1; return; }
           sum += value;
           graded += 1;
@@ -10446,16 +10551,21 @@
       $("#toggleCoursesBtn").addEventListener("click", toggleCoursesPanel);
       $("#toggleStudentsBtn").addEventListener("click", toggleStudentsPanel);
 
+      $("#courseSubjectSelect").addEventListener("change", syncCourseSubjectField);
+
       $("#courseForm").addEventListener("submit", (event) => {
         event.preventDefault();
-        const input = $("#courseNameInput");
-        const className = normalizeText(input.value);
-        const subject = normalizeText($("#courseSubjectSelect").value);
-        if (!className) return;
-        addCourse(className, subject);
+        const className = normalizeText($("#courseNameInput").value);
+        const selectedSubject = $("#courseSubjectSelect").value;
+        const subject = selectedSubject === "__custom__"
+          ? normalizeText($("#courseCustomSubjectInput").value)
+          : selectedSubject;
+        if (!className || !subject) return;
+        addCourse(className, subject, {
+          hasClasswork: $("#courseClassworkSelect").value === "yes",
+          gradingScale: $("#courseGradingScaleSelect").value
+        });
         closeNewCourseModal();
-        input.value = "";
-        $("#courseSubjectSelect").value = "Mathematik";
       });
 
       $("#studentForm").addEventListener("submit", (event) => {
@@ -10706,10 +10816,19 @@
         }
 
         if (event.target.matches("[data-check-student]")) {
-          const list = currentChecklist();
-          if (!list) return;
+          const info = currentChecklistInfo(currentCourse());
+          if (!info) return;
+          const { course, list } = info;
           const studentId = event.target.dataset.checkStudent;
-          if (event.target.checked && !list.done.includes(studentId)) list.done.push(studentId);
+          if (event.target.checked && !list.done.includes(studentId)) {
+            list.done.push(studentId);
+            const complete = course.students.length > 0
+              && course.students.every((student) => list.done.includes(student.id));
+            if (complete && confirm(`Die Checkliste „${list.title}“ ist vollständig abgearbeitet. Jetzt löschen?`)) {
+              removeChecklist(course, list);
+              return;
+            }
+          }
           if (!event.target.checked) list.done = list.done.filter((id) => id !== studentId);
           save();
           renderChecklists(currentCourse());
@@ -10878,11 +10997,7 @@
           const course = info?.course;
           const list = info?.list;
           if (list && confirm(`Checkliste "${list.title}" löschen?`)) {
-            course.checklists = course.checklists.filter((item) => item.id !== list.id);
-            view.selectedChecklistId = null;
-            view.selectedChecklistCourseId = null;
-            save();
-            render();
+            removeChecklist(course, list);
           }
         }
 
