@@ -1,4 +1,4 @@
-const CACHE_NAME = "schulportal-offline-v2";
+const CACHE_NAME = "schulportal-offline-v3";
 
 const APP_FILES = [
   "./",
@@ -24,7 +24,7 @@ const APP_FILES = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_FILES))
+      .then((cache) => cache.addAll(APP_FILES.map((file) => new Request(file, { cache: "reload" }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -44,8 +44,9 @@ self.addEventListener("fetch", (event) => {
 
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: "no-cache" })
         .then((response) => {
+          if (!response.ok) return response;
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
           return response;
