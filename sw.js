@@ -1,4 +1,4 @@
-const CACHE_NAME = "schulportal-offline-v5";
+const CACHE_NAME = "schulportal-offline-v6";
 
 const APP_FILES = [
   "./",
@@ -16,9 +16,9 @@ const APP_FILES = [
   "./schulportal-app-icon.png",
   "./schulportal-header-logo.png",
   "./schulportal-icon.png",
-  "./schulportal-logo-home.svg",
-  "./schulportal-logo-wide.svg",
-  "./schulportal-logo.svg"
+  "./schulportal-logo-home.svg?v=noten",
+  "./schulportal-logo-wide.svg?v=noten",
+  "./schulportal-logo.svg?v=noten"
 ];
 
 self.addEventListener("install", (event) => {
