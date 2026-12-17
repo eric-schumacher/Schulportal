@@ -6065,24 +6065,12 @@
       }
 
       function averageFor(course, studentId, half = "all") {
-        if (isUpperSchoolCourse(course)) {
-          if (!courseHasClasswork(course)) return averageForCategory(course, studentId, "sonstige Leistung", half);
-          const classwork = averageForCategory(course, studentId, "Klassenarbeit", half);
-          const other = averageForCategory(course, studentId, "sonstige Leistung", half);
-          if (classwork != null && other != null) return roundUpperSchoolPoint((classwork * 1 + other * 2) / 3);
-          return other ?? classwork;
-        }
-        let sum = 0;
-        let weight = 0;
-        course.gradeColumns.forEach((column) => {
-          if (half !== "all" && String(column.half) !== half) return;
-          const value = parseGradeForCourse(course, column.grades?.[studentId], column.autoEpo || column.autoOral);
-          if (value == null || Number.isNaN(value)) return;
-          const w = Number(column.weight) > 0 ? Number(column.weight) : 1;
-          sum += value * w;
-          weight += w;
-        });
-        return weight ? sum / weight : null;
+        const other = averageForCategory(course, studentId, "sonstige Leistung", half);
+        if (!courseHasClasswork(course)) return other;
+        const classwork = averageForCategory(course, studentId, "Klassenarbeit", half);
+        if (classwork == null || other == null) return other ?? classwork;
+        const average = (classwork + other) / 2;
+        return isUpperSchoolCourse(course) ? roundUpperSchoolPoint(average) : average;
       }
 
       function gradeCategoryKey(category) {
