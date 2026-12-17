@@ -2441,6 +2441,35 @@
       backdrop-filter: blur(8px);
     }
 
+    .student-photo-frame {
+      position: relative;
+      cursor: default;
+    }
+
+    .student-photo-close, .student-photo-actions {
+      position: absolute;
+      right: 12px;
+      z-index: 1;
+    }
+
+    .student-photo-close { top: 12px; }
+    .student-photo-actions { bottom: 12px; display: grid; justify-items: end; gap: 6px; }
+
+    .student-photo-menu {
+      width: max-content;
+      max-width: min(250px, 72vw);
+      padding: 5px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      box-shadow: var(--shadow);
+      display: grid;
+      gap: 4px;
+    }
+
+    .student-photo-menu button { text-align: left; }
+    .student-photo-menu.hidden { display: none; }
+
     .student-photo-lightbox-content {
       width: min(86vw, 820px);
       width: min(86dvw, 820px);
@@ -4408,8 +4437,20 @@
         </form>
       </section>
     </div>
-    <div id="studentPhotoLightbox" class="student-photo-lightbox hidden" aria-hidden="true" aria-label="Vergrößertes Schülerbild">
-      <div id="studentPhotoLightboxContent" class="student-photo-lightbox-content"></div>
+    <div id="studentPhotoLightbox" class="student-photo-lightbox hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Vergrößertes Schülerbild">
+      <div class="student-photo-frame">
+        <div id="studentPhotoLightboxContent" class="student-photo-lightbox-content"></div>
+        <button type="button" class="student-photo-close" id="closeStudentPhotoBtn" aria-label="Bildansicht schließen">×</button>
+        <div class="student-photo-actions">
+          <div class="student-photo-menu hidden" id="studentPhotoOptions" role="group" aria-label="Bildeinstellungen">
+            <button type="button" data-lightbox-photo-action="file">Anderes Bild auswählen</button>
+            <button type="button" data-lightbox-photo-action="camera">Neues Foto aufnehmen</button>
+            <button type="button" data-lightbox-photo-action="crop">Ausschnitt ändern / zoomen</button>
+            <button type="button" class="danger" data-lightbox-photo-action="remove">Bild löschen</button>
+          </div>
+          <button type="button" id="studentPhotoOptionsBtn" aria-controls="studentPhotoOptions" aria-expanded="false" aria-label="Bildeinstellungen">⋯</button>
+        </div>
+      </div>
     </div>
     <div id="randomModal" class="modal-backdrop hidden">
       <section class="modal random-modal">
@@ -4651,7 +4692,7 @@
       <form class="inside stack" id="timetableForm">
         <label class="checkbox-row">
           <input type="checkbox" id="timetableAutoOpen">
-          Beim Start den Kurs der aktuellen Stunde öffnen
+          Beim Start der App den Kurs der aktuellen Stunde öffnen
         </label>
         <p class="muted hidden" id="timetableNoCourses">Lege zuerst einen Kurs an, um ihn hier zu verknüpfen.</p>
         <div class="timetable-scroll" id="timetableGrid"></div>
@@ -5030,6 +5071,7 @@
         autoLockTimer = null;
         unlockPatternDrawing.reset();
         if (!$("#appSettingsModal").classList.contains("hidden")) closeAppSettings(false);
+        closeStudentPhotoLightbox(false);
         $("#lockHint").textContent = "Nach 2 Minuten automatisch gesperrt";
         screen.classList.remove("hidden");
         screen.classList.add("pattern-visible");
@@ -8286,18 +8328,67 @@
         $("#oralModal").classList.add("hidden");
       }
 
-      function openStudentPhotoLightbox(source) {
-        const lightbox = $("#studentPhotoLightbox");
-        $("#studentPhotoLightboxContent").innerHTML = source.innerHTML;
-        lightbox.classList.remove("hidden");
-        lightbox.setAttribute("aria-hidden", "false");
+      function setStudentPhotoOptionsOpen(open) {
+        $("#studentPhotoOptions").classList.toggle("hidden", !open);
+        $("#studentPhotoOptionsBtn").setAttribute("aria-expanded", String(open));
       }
 
-      function closeStudentPhotoLightbox() {
+      function openStudentPhotoLightbox(source) {
+        const course = currentCourse();
+        const student = currentStudent(course);
+        if (!student) return;
         const lightbox = $("#studentPhotoLightbox");
+        lightbox.dataset.courseId = course.id;
+        lightbox.dataset.studentId = student.id;
+        $("#studentPhotoLightboxContent").replaceChildren(...Array.from(source.childNodes, (node) => node.cloneNode(true)));
+        for (const action of ["crop", "remove"]) {
+          $(`[data-lightbox-photo-action="${action}"]`).disabled = !student.photo;
+        }
+        setStudentPhotoOptionsOpen(false);
+        lightbox.classList.remove("hidden");
+        lightbox.setAttribute("aria-hidden", "false");
+        $("#studentPhotoOptionsBtn").focus({ preventScroll: true });
+      }
+
+      function closeStudentPhotoLightbox(restoreFocus = true) {
+        const lightbox = $("#studentPhotoLightbox");
+        if (lightbox.classList.contains("hidden")) return;
         lightbox.classList.add("hidden");
         lightbox.setAttribute("aria-hidden", "true");
-        $("#studentPhotoLightboxContent").innerHTML = "";
+        delete lightbox.dataset.courseId;
+        delete lightbox.dataset.studentId;
+        $("#studentPhotoLightboxContent").replaceChildren();
+        setStudentPhotoOptionsOpen(false);
+        if (restoreFocus) $("[data-enlarge-student-photo]")?.focus({ preventScroll: true });
+      }
+
+      function chooseStudentPhoto(studentId) {
+        const input = $("#studentPhotoInput");
+        input.dataset.studentId = studentId;
+        input.click();
+      }
+
+      function runLightboxPhotoAction(action) {
+        const lightbox = $("#studentPhotoLightbox");
+        const course = currentCourse();
+        if (!course || course.id !== lightbox.dataset.courseId) return;
+        const student = course.students.find((item) => item.id === lightbox.dataset.studentId);
+        if (!student) return;
+
+        if (action === "file") {
+          setStudentPhotoOptionsOpen(false);
+          chooseStudentPhoto(student.id);
+        } else if (action === "camera") {
+          closeStudentPhotoLightbox(false);
+          openCameraForStudent(student.id);
+        } else if (action === "crop" && student.photo) {
+          closeStudentPhotoLightbox(false);
+          showPhotoCropEditor(student.id, student.photo, "Bildausschnitt ändern");
+        } else if (action === "remove" && student.photo && confirm("Dieses Schülerbild löschen?")) {
+          closeStudentPhotoLightbox(false);
+          setStudentPhoto(course, student.id, "");
+          $("[data-enlarge-student-photo]")?.focus({ preventScroll: true });
+        }
       }
 
       function renderNotes(...args) {
@@ -10425,7 +10516,7 @@
       function saveCroppedPhoto() {
         const studentId = view.cameraStudentId;
         const image = $("#cropImage");
-        if (!studentId || !image.complete) return;
+        if (!studentId || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
         const box = $("#cropBox").getBoundingClientRect();
         const output = document.createElement("canvas");
         output.width = STUDENT_PHOTO_SIZE;
@@ -10915,11 +11006,7 @@
             if (student && confirm(`Schüler "${student.name}" löschen?`)) deleteStudent(course, studentId);
           }
           if (studentAction.dataset.studentAction === "photo-camera") openCameraForStudent(studentId);
-          if (studentAction.dataset.studentAction === "photo-add") {
-            const input = $("#studentPhotoInput");
-            input.dataset.studentId = studentId;
-            input.click();
-          }
+          if (studentAction.dataset.studentAction === "photo-add") chooseStudentPhoto(studentId);
           if (studentAction.dataset.studentAction === "photo-remove") setStudentPhoto(course, studentId, "");
           return;
         }
@@ -11421,7 +11508,26 @@
         if (event.target.id === "nameGameModal") closeNameLearning();
       });
 
-      $("#studentPhotoLightbox").addEventListener("click", closeStudentPhotoLightbox);
+      $("#closeStudentPhotoBtn").addEventListener("click", () => closeStudentPhotoLightbox());
+      $("#studentPhotoOptionsBtn").addEventListener("click", (event) => {
+        setStudentPhotoOptionsOpen(event.currentTarget.getAttribute("aria-expanded") !== "true");
+      });
+      $("#studentPhotoOptions").addEventListener("click", (event) => {
+        const action = event.target.closest("[data-lightbox-photo-action]");
+        if (action) runLightboxPhotoAction(action.dataset.lightboxPhotoAction);
+      });
+      $("#studentPhotoLightbox").addEventListener("click", (event) => {
+        if (event.target === event.currentTarget) closeStudentPhotoLightbox();
+      });
+      $("#studentPhotoLightbox").addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        if ($("#studentPhotoOptionsBtn").getAttribute("aria-expanded") === "true") {
+          setStudentPhotoOptionsOpen(false);
+          $("#studentPhotoOptionsBtn").focus();
+        } else {
+          closeStudentPhotoLightbox();
+        }
+      });
 
       function toggleCoursesPanel() {
         $("#workspace").classList.toggle("courses-collapsed");
@@ -11624,6 +11730,7 @@
         try {
           const dataUrl = await readFileAsDataUrl(file);
           await loadImageFromDataUrl(dataUrl);
+          if ($("#studentPhotoLightbox").dataset.studentId === studentId) closeStudentPhotoLightbox(false);
           showPhotoCropEditor(studentId, dataUrl, "Profilbild zuschneiden");
         } catch (error) {
           alert(error.message || "Das Bild konnte nicht gespeichert werden.");
