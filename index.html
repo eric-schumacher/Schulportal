@@ -521,6 +521,27 @@
       transform: translateY(-1px) scale(1.03);
     }
 
+    .settings-button-art {
+      width: 82%;
+      height: 82%;
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      border: 2px solid #b7c0c8;
+      border-radius: 50%;
+      color: #fff;
+      background: radial-gradient(circle at 34% 25%, #adb7bf, #667480 54%, #3c4651);
+      box-shadow: inset 0 2px 6px #ffffff66, inset 0 -4px 7px #26323b66, 0 3px 6px #26323b44;
+      pointer-events: none;
+    }
+    .settings-button-art svg { width: 55%; height: 55%; }
+    .settings-pattern-grid {
+      --pattern-size: min(250px, 67vw, 48dvh);
+      --lock-visible-height: 100dvh;
+      max-height: none;
+    }
+    .settings-pattern-hint { min-height: 2.5em; margin: 0; }
+
     .top-icon-button.upload-button {
       width: 46px;
       min-width: 46px;
@@ -3883,6 +3904,14 @@
         <button type="button" class="top-icon-button image-button" id="exportBtn" title="Sicherung speichern" aria-label="Sicherung speichern">
           <img class="button-art" src="button-download.png" alt="">
         </button>
+        <button type="button" class="top-icon-button image-button" id="openAppSettingsBtn" title="Einstellungen" aria-label="Einstellungen">
+          <span class="settings-button-art">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 2h4l.6 2.7 2 .9 2.4-1.5 2.8 2.8-1.5 2.4.9 2 2.8.7v4l-2.8.6-.9 2 1.5 2.4-2.8 2.8-2.4-1.5-2 .9-.6 2.8h-4l-.6-2.8-2-.9L5 23.8 2.2 21l1.5-2.4-.9-2L0 16v-4l2.8-.7.9-2L2.2 6.9 5 4.1l2.4 1.5 2-.9z" transform="translate(2 0) scale(.83)"/>
+              <circle cx="12" cy="11.6" r="3.1"/>
+            </svg>
+          </span>
+        </button>
         <button type="button" class="top-icon-button image-button" id="importBtn" title="Sicherung laden" aria-label="Sicherung laden">
           <img class="button-art" src="button-upload.webp" alt="">
         </button>
@@ -4458,6 +4487,37 @@
     </section>
   </div>
 
+  <div id="appSettingsModal" class="modal-backdrop hidden">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="appSettingsTitle">
+      <header>
+        <span id="appSettingsTitle">Einstellungen</span>
+        <button type="button" class="icon" id="closeAppSettingsBtn" aria-label="Schließen">x</button>
+      </header>
+      <div class="inside stack">
+        <div><button type="button" id="changeLockPatternBtn">Sperrmuster ändern</button></div>
+        <div class="stack hidden" id="changeLockPatternPanel">
+          <p class="settings-pattern-hint" id="changeLockPatternHint" role="status"></p>
+          <div class="pattern-grid settings-pattern-grid" id="settingsPatternGrid" role="group" aria-label="Sperrmuster zeichnen">
+            <svg class="pattern-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polyline class="pattern-line" points=""></polyline>
+            </svg>
+        <button type="button" class="pattern-dot" data-pattern-index="0" aria-label="oben links"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="1" aria-label="oben Mitte"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="2" aria-label="oben rechts"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="3" aria-label="Mitte links"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="4" aria-label="Mitte"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="5" aria-label="Mitte rechts"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="6" aria-label="unten links"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="7" aria-label="unten Mitte"></button>
+        <button type="button" class="pattern-dot" data-pattern-index="8" aria-label="unten rechts"></button>
+          </div>
+          <div><button type="button" id="submitSettingsPatternBtn">Muster übernehmen</button></div>
+        </div>
+        <p id="appSettingsStatus" class="muted" role="status"></p>
+      </div>
+    </section>
+  </div>
+
   <div id="importantDateModal" class="modal-backdrop hidden">
     <section class="modal important-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="importantDateHeading">
       <header>
@@ -4543,18 +4603,16 @@
       const BACKUP_LAST_DATE_KEY = "notenbuch-last-auto-backup-date";
       const WHEEL_POINTER_ANGLE = 0;
       const LOCK_PATTERNS = new Set(["0-4-8-6", "0-4-8-7-6"]);
+      const DEVICE_LOCK_PATTERN_KEY = "schulportal-device-lock-pattern-v1";
       const AUTO_LOCK_MS = 2 * 60 * 1000;
       const STUDENT_PHOTO_SIZE = 240;
       const STUDENT_PHOTO_QUALITY = 0.55;
       const $ = (selector, root = document) => root.querySelector(selector);
       const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
-      const lockPattern = {
-        active: false,
-        pointerId: null,
-        values: [],
-        livePoint: null
-      };
+      let unlockPatternDrawing;
+      let settingsPatternDrawing;
+      let patternChangeSession = null;
       let autoLockTimer = null;
       let lastActivityAt = Date.now();
 
@@ -4656,72 +4714,203 @@
         `;
       }
 
-      function lockDotPoint(index) {
-        const grid = $("#patternGrid");
-        const dot = $(`.pattern-dot[data-pattern-index="${index}"]`);
-        if (!grid || !dot) return null;
-        const gridRect = grid.getBoundingClientRect();
-        const dotRect = dot.getBoundingClientRect();
-        return {
-          x: ((dotRect.left + dotRect.width / 2 - gridRect.left) / gridRect.width) * 100,
-          y: ((dotRect.top + dotRect.height / 2 - gridRect.top) / gridRect.height) * 100
-        };
-      }
+      function bindPatternGrid(grid, { canDraw, onStart, onComplete, keyboard = false }) {
+        const dots = $$(".pattern-dot", grid);
+        const line = $(".pattern-line", grid);
+        let values = [];
+        let pointerId = null;
+        let livePoint = null;
+        let busy = false;
 
-      function lockPointerPoint(event) {
-        const grid = $("#patternGrid");
-        if (!grid) return null;
-        const rect = grid.getBoundingClientRect();
-        return {
-          x: Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)),
-          y: Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100))
-        };
-      }
-
-      function updateLockLine() {
-        const line = $("#patternLine");
-        if (!line) return;
-        const points = lockPattern.values
-          .map(lockDotPoint)
-          .filter(Boolean);
-        if (lockPattern.active && lockPattern.livePoint && points.length) {
-          points.push(lockPattern.livePoint);
-        }
-        line.setAttribute("points", points.map((point) => `${point.x},${point.y}`).join(" "));
-      }
-
-      function resetLockPattern() {
-        lockPattern.values = [];
-        lockPattern.livePoint = null;
-        $$(".pattern-dot").forEach((dot) => dot.classList.remove("active"));
-        updateLockLine();
-      }
-
-      function nearestLockDot(event) {
-        let best = null;
-        $$(".pattern-dot").forEach((dot) => {
-          const rect = dot.getBoundingClientRect();
-          const x = rect.left + rect.width / 2;
-          const y = rect.top + rect.height / 2;
-          const distance = Math.hypot(event.clientX - x, event.clientY - y);
-          // Keep a small touch allowance around the visible dot without letting
-          // neighbouring dots pull the pattern line in too early.
-          const radius = Math.max(18, rect.width * 0.68);
-          if (distance <= radius && (!best || distance < best.distance)) {
-            best = { dot, distance };
+        function updateLine() {
+          const bounds = grid.getBoundingClientRect();
+          if (!bounds.width || !bounds.height) {
+            line.setAttribute("points", "");
+            return;
           }
+          const points = values.map((value) => {
+            const rect = dots[value].getBoundingClientRect();
+            return [((rect.left + rect.width / 2 - bounds.left) / bounds.width) * 100,
+              ((rect.top + rect.height / 2 - bounds.top) / bounds.height) * 100];
+          });
+          if (livePoint && points.length) points.push(livePoint);
+          line.setAttribute("points", points.map((point) => point.join(",")).join(" "));
+        }
+
+        function reset() {
+          values = [];
+          livePoint = null;
+          if (pointerId !== null && grid.hasPointerCapture?.(pointerId)) grid.releasePointerCapture(pointerId);
+          pointerId = null;
+          dots.forEach((dot) => dot.classList.remove("active"));
+          updateLine();
+        }
+
+        function addDot(dot) {
+          const value = Number(dot.dataset.patternIndex);
+          if (values.includes(value)) return;
+          values.push(value);
+          dot.classList.add("active");
+        }
+
+        function track(event) {
+          const { clientX, clientY } = event;
+          const bounds = grid.getBoundingClientRect();
+          const clampPercent = (value) => Math.max(0, Math.min(100, value * 100));
+          livePoint = [clampPercent((clientX - bounds.left) / bounds.width),
+            clampPercent((clientY - bounds.top) / bounds.height)];
+          let nearest = null;
+          let bestDistance = Infinity;
+          for (const dot of dots) {
+            const rect = dot.getBoundingClientRect();
+            const distance = Math.hypot(clientX - rect.left - rect.width / 2, clientY - rect.top - rect.height / 2);
+            if (distance <= Math.max(18, rect.width * .68) && distance < bestDistance) {
+              nearest = dot;
+              bestDistance = distance;
+            }
+          }
+          if (nearest) addDot(nearest);
+          updateLine();
+        }
+
+        async function submit() {
+          if (busy || !values.length || !canDraw()) return;
+          const key = values.join("-");
+          reset();
+          busy = true;
+          try {
+            await onComplete(key);
+          } finally {
+            busy = false;
+          }
+        }
+
+        grid.addEventListener("pointerdown", (event) => {
+          if (!canDraw() || busy || pointerId !== null || event.button !== 0) return;
+          event.preventDefault();
+          reset();
+          pointerId = event.pointerId;
+          grid.setPointerCapture?.(pointerId);
+          onStart?.();
+          track(event);
         });
-        return best?.dot || null;
+        grid.addEventListener("pointermove", (event) => {
+          if (event.pointerId === pointerId) track(event);
+        });
+        grid.addEventListener("pointerup", (event) => {
+          if (event.pointerId !== pointerId) return;
+          track(event);
+          if (values.length) submit();
+          else reset();
+        });
+        grid.addEventListener("pointercancel", (event) => {
+          if (event.pointerId === pointerId) reset();
+        });
+        if (keyboard) grid.addEventListener("click", (event) => {
+          const dot = event.target.closest(".pattern-dot");
+          if (event.detail !== 0 || !dot || busy || !canDraw()) return;
+          addDot(dot);
+          updateLine();
+        });
+
+        return { reset, submit, updateLine };
       }
 
-      function addLockDotFromPointer(event) {
-        const dot = nearestLockDot(event);
-        if (!dot) return;
-        const index = dot.dataset.patternIndex;
-        if (lockPattern.values.includes(index)) return;
-        lockPattern.values.push(index);
-        dot.classList.add("active");
-        updateLockLine();
+      async function lockPatternDigest(key, salt) {
+        const bytes = new TextEncoder().encode(`${salt}:${key}`);
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      }
+
+      async function matchesDeviceLockPattern(key) {
+        const saved = localStorage.getItem(DEVICE_LOCK_PATTERN_KEY);
+        if (saved === null) return LOCK_PATTERNS.has(key);
+        const match = /^([a-f0-9]{32}):([a-f0-9]{64})$/.exec(saved);
+        return Boolean(match && await lockPatternDigest(key, match[1]) === match[2]);
+      }
+
+      function beginLockPatternChange() {
+        patternChangeSession = { stage: "current", newPattern: "" };
+        settingsPatternDrawing.reset();
+        $("#appSettingsStatus").textContent = "";
+        $("#changeLockPatternHint").textContent = "Zeichne zuerst dein aktuelles Sperrmuster.";
+        $("#changeLockPatternPanel").classList.remove("hidden");
+        $("#settingsPatternGrid .pattern-dot").focus();
+      }
+
+      async function completeLockPatternChange(key) {
+        const session = patternChangeSession;
+        if (!session) return;
+        const hint = $("#changeLockPatternHint");
+        try {
+          if (session.stage === "current") {
+            const matches = await matchesDeviceLockPattern(key);
+            if (session !== patternChangeSession) return;
+            if (!matches) {
+              hint.textContent = "Das aktuelle Muster stimmt nicht. Versuche es erneut.";
+              return;
+            }
+            session.stage = "new";
+            hint.textContent = "Zeichne dein neues Sperrmuster mit mindestens vier Punkten.";
+            return;
+          }
+          if (session.stage === "new") {
+            if (key.split("-").length < 4) {
+              hint.textContent = "Verbinde mindestens vier Punkte.";
+              return;
+            }
+            session.newPattern = key;
+            session.stage = "confirm";
+            hint.textContent = "Zeichne das neue Muster zur Bestätigung noch einmal.";
+            return;
+          }
+          if (key !== session.newPattern) {
+            hint.textContent = "Die Muster stimmen nicht überein. Zeichne dein neues Muster noch einmal.";
+            return;
+          }
+          const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+          const digest = await lockPatternDigest(key, salt);
+          if (session !== patternChangeSession) return;
+          localStorage.setItem(DEVICE_LOCK_PATTERN_KEY, `${salt}:${digest}`);
+          patternChangeSession = null;
+          $("#changeLockPatternPanel").classList.add("hidden");
+          $("#appSettingsStatus").textContent = "Neues Sperrmuster gespeichert.";
+          $("#changeLockPatternBtn").focus();
+        } catch {
+          if (session === patternChangeSession) {
+            hint.textContent = "Das Sperrmuster konnte nicht gespeichert oder geprüft werden. Versuche es erneut.";
+          }
+        }
+      }
+
+      function closeAppSettings(restoreFocus = true) {
+        patternChangeSession = null;
+        settingsPatternDrawing?.reset();
+        $("#appSettingsModal").classList.add("hidden");
+        $("#changeLockPatternPanel").classList.add("hidden");
+        if (restoreFocus) $("#openAppSettingsBtn").focus();
+      }
+
+      function setupAppSettings() {
+        settingsPatternDrawing = bindPatternGrid($("#settingsPatternGrid"), {
+          canDraw: () => Boolean(patternChangeSession),
+          onComplete: completeLockPatternChange,
+          keyboard: true
+        });
+        $("#openAppSettingsBtn").addEventListener("click", () => {
+          $("#appSettingsStatus").textContent = "";
+          $("#appSettingsModal").classList.remove("hidden");
+          $("#changeLockPatternBtn").focus();
+        });
+        $("#closeAppSettingsBtn").addEventListener("click", () => closeAppSettings());
+        $("#changeLockPatternBtn").addEventListener("click", beginLockPatternChange);
+        $("#submitSettingsPatternBtn").addEventListener("click", () => settingsPatternDrawing.submit());
+        $("#appSettingsModal").addEventListener("click", (event) => {
+          if (event.target === event.currentTarget) closeAppSettings();
+        });
+        $("#appSettingsModal").addEventListener("keydown", (event) => {
+          if (event.key === "Escape") closeAppSettings();
+        });
       }
 
       let timetableStartupHandled = false;
@@ -4732,7 +4921,7 @@
         const screen = $("#lockScreen");
         screen.classList.add("hidden");
         screen.classList.remove("pattern-visible");
-        resetLockPattern();
+        unlockPatternDrawing.reset();
         resetAutoLockTimer();
         if (!timetableStartupHandled) {
           timetableStartupHandled = true;
@@ -4747,8 +4936,8 @@
         if (!screen || !screen.classList.contains("hidden")) return;
         clearTimeout(autoLockTimer);
         autoLockTimer = null;
-        resetLockPattern();
-        lockPattern.active = false;
+        unlockPatternDrawing.reset();
+        if (!$("#appSettingsModal").classList.contains("hidden")) closeAppSettings(false);
         $("#lockHint").textContent = "Nach 2 Minuten automatisch gesperrt";
         screen.classList.remove("hidden");
         screen.classList.add("pattern-visible");
@@ -4762,36 +4951,35 @@
         autoLockTimer = setTimeout(lockAppAutomatically, AUTO_LOCK_MS);
       }
 
-      function finishLockPattern() {
-        lockPattern.active = false;
-        lockPattern.pointerId = null;
-        lockPattern.livePoint = null;
-        updateLockLine();
-        const key = lockPattern.values.join("-");
-        if (LOCK_PATTERNS.has(key)) {
-          unlockApp();
-          return;
+      async function finishLockPattern(key) {
+        try {
+          if (await matchesDeviceLockPattern(key)) {
+            unlockApp();
+            return;
+          }
+          $("#lockHint").textContent = "Muster stimmt nicht";
+        } catch {
+          $("#lockHint").textContent = "Sperrmuster konnte nicht geprüft werden.";
         }
         const card = $("#lockCard");
-        $("#lockHint").textContent = "Muster stimmt nicht";
         card.classList.remove("shake");
         void card.offsetWidth;
         card.classList.add("shake");
-        setTimeout(() => {
-          $("#lockHint").textContent = "Muster zeichnen";
-          card.classList.remove("shake");
-          resetLockPattern();
-        }, 650);
       }
 
       function setupLockScreen() {
         const grid = $("#patternGrid");
         const screen = $("#lockScreen");
         if (!grid || !screen) return;
+        unlockPatternDrawing = bindPatternGrid(grid, {
+          canDraw: () => !screen.classList.contains("hidden") && screen.classList.contains("pattern-visible"),
+          onStart: () => { $("#lockHint").textContent = "Muster zeichnen"; },
+          onComplete: finishLockPattern
+        });
         const syncLockViewport = () => {
           const visibleHeight = Math.max(240, Math.round(window.visualViewport?.height || window.innerHeight || 600));
           screen.style.setProperty("--lock-visible-height", `${visibleHeight}px`);
-          updateLockLine();
+          unlockPatternDrawing.updateLine();
         };
         syncLockViewport();
         window.addEventListener("resize", syncLockViewport);
@@ -4811,39 +4999,9 @@
         });
         screen.addEventListener("click", () => {
           if (screen.classList.contains("pattern-visible")) return;
-          resetLockPattern();
+          unlockPatternDrawing.reset();
           $("#lockHint").textContent = "Muster zeichnen";
           screen.classList.add("pattern-visible");
-        });
-        grid.addEventListener("pointerdown", (event) => {
-          if (!screen.classList.contains("pattern-visible")) return;
-          event.preventDefault();
-          lockPattern.active = true;
-          lockPattern.pointerId = event.pointerId;
-          grid.setPointerCapture?.(event.pointerId);
-          $("#lockHint").textContent = "Muster zeichnen";
-          resetLockPattern();
-          lockPattern.livePoint = lockPointerPoint(event);
-          addLockDotFromPointer(event);
-          updateLockLine();
-        });
-        grid.addEventListener("pointermove", (event) => {
-          if (!lockPattern.active || event.pointerId !== lockPattern.pointerId) return;
-          event.preventDefault();
-          lockPattern.livePoint = lockPointerPoint(event);
-          addLockDotFromPointer(event);
-          updateLockLine();
-        });
-        grid.addEventListener("pointerup", (event) => {
-          if (!lockPattern.active || event.pointerId !== lockPattern.pointerId) return;
-          event.preventDefault();
-          finishLockPattern();
-        });
-        grid.addEventListener("pointercancel", () => {
-          lockPattern.active = false;
-          lockPattern.pointerId = null;
-          lockPattern.livePoint = null;
-          resetLockPattern();
         });
       }
 
@@ -11689,6 +11847,7 @@
       setupWorkspaceColumnResize();
       strengthenDeviceStorage();
 
+      setupAppSettings();
       setupLockScreen();
       render();
       updateTabScrollHints();
