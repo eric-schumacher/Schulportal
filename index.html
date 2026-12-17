@@ -2262,7 +2262,7 @@
       border-left: 5px solid var(--gold);
     }
 
-    .coursebook-card > .coursebook-entry-header {
+    .plain-section > .compact-entry-header {
       position: relative;
       padding-inline-end: 54px;
     }
@@ -2272,7 +2272,7 @@
       border-left: 5px solid var(--accent-strong);
     }
 
-    button.coursebook-add-entry {
+    button.compact-add-entry {
       position: absolute;
       inset-block: 0;
       inset-inline-end: 8px;
@@ -2285,7 +2285,7 @@
       place-items: center;
     }
 
-    button.coursebook-add-entry .button-art {
+    button.compact-add-entry .button-art {
       width: 30px;
       height: 30px;
     }
@@ -7797,9 +7797,9 @@
           `,
           importantDates: `
             <section class="plain-section coursebook-card" data-coursebook-card="importantDates" draggable="true">
-              <header class="section-header-action coursebook-entry-header">
+              <header class="section-header-action compact-entry-header">
                 <span>${escapeHtml(coursebookTileLabels.importantDates)}</span>
-                <button type="button" class="round-image-button coursebook-add-entry" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
+                <button type="button" class="round-image-button compact-add-entry" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
                   <img class="button-art" src="button-add.png" alt="">
                 </button>
               </header>
@@ -7810,9 +7810,9 @@
           `,
           notes: `
             <section class="plain-section coursebook-card" data-coursebook-card="notes" draggable="true">
-              <header class="section-header-action coursebook-entry-header">
+              <header class="section-header-action compact-entry-header">
                 <span>${escapeHtml(coursebookTileLabels.notes)}</span>
-                <button type="button" class="round-image-button coursebook-add-entry" id="newCoursebookNoteBtn" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">
+                <button type="button" class="round-image-button compact-add-entry" id="newCoursebookNoteBtn" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">
                   <img class="button-art" src="button-add.png" alt="">
                 </button>
               </header>
@@ -8339,9 +8339,9 @@
                 </div>
               </section>
               <section class="plain-section">
-                <header class="section-header-action">
+                <header class="section-header-action compact-entry-header">
                   <span>Bemerkungen</span>
-                  <button type="button" class="round-image-button panel-add-button" id="addRemarkBtn" title="Bemerkung hinzufügen" aria-label="Bemerkung hinzufügen">
+                  <button type="button" class="round-image-button compact-add-entry" id="addRemarkBtn" title="Bemerkung hinzufügen" aria-label="Bemerkung hinzufügen">
                     <img class="button-art" src="button-add.png" alt="">
                   </button>
                 </header>
