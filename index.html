@@ -3869,6 +3869,7 @@
         </div>
         <div class="panel-body">
           <div id="courseList" class="stack"></div>
+          <button type="button" class="hidden" id="replaceWithDemoBtn">Klassen durch Testklasse ersetzen</button>
         </div>
         <div class="column-resizer" id="coursesResizer" role="separator" aria-orientation="vertical" aria-label="Breite von Kursen und Schülern ändern" aria-controls="coursesPanel studentsPanel" tabindex="0" title="Griff gedrückt halten und seitlich ziehen · Doppelklick zum Zurücksetzen"></div>
       </aside>
@@ -5352,203 +5353,88 @@
         return { selectedCourseId: "", courses: [], groupBooks: [], calendarEvents: [], calendarShowBirthdays: true };
       }
 
+      function demoPortrait(index) {
+        const [background, skin, hair, shirt] = [
+          ["#d9eee8", "#e7aa7d", "#46342d", "#397c79"],
+          ["#fae2c7", "#936047", "#30282d", "#8d5d9c"],
+          ["#e6e5fa", "#f0bf99", "#9d5637", "#5273a5"],
+          ["#dbeef6", "#c98764", "#45302e", "#c76357"]
+        ][index];
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+          <rect width="96" height="96" fill="${background}"/>
+          <path d="M12 96c3-20 18-31 36-31s33 11 36 31" fill="${shirt}"/>
+          <rect x="22" y="13" width="52" height="48" rx="22" fill="${hair}"/>
+          <ellipse cx="48" cy="48" rx="21" ry="25" fill="${skin}"/>
+          <path d="M26 41c0-23 11-27 22-27 14 0 24 11 23 25-10-2-17-7-21-13-6 7-14 11-24 15" fill="${hair}"/>
+          <circle cx="40" cy="47" r="2" fill="#263238"/><circle cx="56" cy="47" r="2" fill="#263238"/>
+          <path d="M42 56q6 6 12 0" fill="none" stroke="#743e39" stroke-width="2" stroke-linecap="round"/>
+        </svg>`;
+        return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      }
+
       function createInitialData() {
-        const roster5d = [
-          ["Tim Philipp", "Bender", "2016-03-30"],
-          ["Eveline-Maria", "Bökös", "2016-07-28"],
-          ["Katerina Maria", "Croitoriu", "2016-08-16"],
-          ["Jasmin", "Dreißig", "2016-05-07"],
-          ["Jonas", "Ellenberger", "2016-03-19"],
-          ["Nils Johann", "Glomb", "2016-02-28"],
-          ["Alisa", "Hoxhaj", "2016-01-14"],
-          ["Milena", "Keller", "2015-11-21"],
-          ["Johanna", "Kramer", "2013-05-20"],
-          ["Ben Liam", "Kräupner", "2015-11-10"],
-          ["Marius", "Krauss", "2016-01-04"],
-          ["Maksym", "Lopatin", "2015-03-30"],
-          ["Lukas", "Michael", "2016-01-13"],
-          ["Vanessa", "Mocko", "2016-07-20"],
-          ["Eliah Noel", "Moritz", "2016-07-20"],
-          ["Danyil", "Morzhuk", "2015-12-25"],
-          ["Maximilian Klaus", "Nau", "2015-11-05"],
-          ["Lina", "Nonnenmacher", "2016-08-05"],
-          ["Semra", "Özer", "2016-08-12"],
-          ["Noel", "Paul", "2016-04-17"],
-          ["Sebastian", "Schwan", "2016-04-07"],
-          ["Sophia", "Stysch", "2016-02-15"],
-          ["Nela", "Šušić", "2016-02-24"],
-          ["Celin", "Sweidan", "2016-01-16"],
-          ["Azem", "Sylejmani", "2016-03-03"],
-          ["Noah", "Winkelblech", "2015-09-03"],
-          ["Efe Yemin", "Yavas", "2025-09-13"],
-          ["Amelie", "Zalewska", "2015-09-04"]
-        ];
-        const roster10c = [
-          ["Omar", "Alabdalah", "2010-01-01"],
-          ["Malte Paul Wilhelm", "Bürger", "2011-03-19"],
-          ["Anna", "Chkan", "2010-03-29"],
-          ["Ben Louis", "Fischer", "2010-11-29"],
-          ["Maximilian", "Frech", "2011-11-29"],
-          ["Galves Enrique", "Galvez Paredes", "2009-11-13"],
-          ["Lucy", "Greaczylo", "2010-05-27"],
-          ["Jasmina-Helén", "Heinecke", "2011-08-28"],
-          ["Maximilian", "Klein", "2010-10-06"],
-          ["Felizitas", "Lavan", "2011-03-22"],
-          ["Felix", "Luh", "2011-02-11"],
-          ["Laura Marlen", "Mighat", "2009-09-23"],
-          ["Viktória", "Molnár", "2011-04-11"],
-          ["Sarah", "Schaaf", "2010-06-06"],
-          ["Levin", "Schoch", "2011-07-14"],
-          ["Alissia", "Schön", "2011-02-27"],
-          ["Jarne", "Schwöbel", "2010-11-12"],
-          ["Leon", "Uka", "2011-07-19"],
-          ["Marie Sophie", "Walz", "2011-03-02"]
-        ];
-        const roster7b = [
-          ["Lawrence Surya Siddharta", "Adlkhah", "2013-12-24"],
-          ["Yasmin", "Almoflih", "2014-01-29"],
-          ["Emma", "Awwad", "2013-09-06"],
-          ["Ally", "Benson", "2014-08-07"],
-          ["Burak", "Cosan", "2013-05-21"],
-          ["Philipp", "Diehlmann", "2012-03-14"],
-          ["Hanna", "Dries", "2013-10-02"],
-          ["Neah", "Eichenlaub", "2013-12-03"],
-          ["Sophie Madeleine", "Entzminger", "2014-08-25"],
-          ["Erion", "Gashi", "2013-10-08"],
-          ["Erik", "Glaser", "2014-04-09"],
-          ["Leander", "Gundermann", "2013-12-31"],
-          ["Ben", "Heinz", "2014-03-19"],
-          ["Emilia", "Mattes", "2014-08-21"],
-          ["Pauline", "Minges", "2014-03-18"],
-          ["Levy", "Molzberger", "2014-01-02"],
-          ["Anton", "Müller", "2013-09-23"],
-          ["Jakob", "Müller", "2014-06-10"],
-          ["Răzvan-Marian", "Măslincă", "2014-04-14"],
-          ["Oskar", "Nauerth", "2014-08-06"],
-          ["Levi", "Pahle", "2014-04-24"],
-          ["Elena Ariana", "Pislea", "2014-05-09"],
-          ["Ayla", "Rößler", "2013-10-11"],
-          ["Sophia", "Schmidtgen", "2013-12-03"],
-          ["Ivan", "Šimunović", "2013-03-11"],
-          ["Ben", "Trauth", "2014-01-15"],
-          ["Lilli", "Werling", "2013-09-19"],
-          ["Semih", "Yigit", "2014-02-13"]
-        ];
-        const roster12SportGK = [
-          ["Yara Elisa", "Becht", ""],
-          ["Yusuf", "Dogan", ""],
-          ["Mohammed", "Fanous", ""],
-          ["Leo", "Harborth", ""],
-          ["Maximilian", "Hardardt", ""],
-          ["Joella", "Huckle", ""],
-          ["Julian", "Jordan", ""],
-          ["Anna-Maria", "Lammerts", ""],
-          ["Isabella", "Mildner", ""],
-          ["Max", "Newill", ""],
-          ["Valentin", "Rinck", ""],
-          ["Max", "Ripberger", ""],
-          ["Lola", "Schulz", ""],
-          ["Alexandra", "Sorokopu", ""],
-          ["Tessa", "Weilemann", ""]
-        ];
-        const roster11SportGK = [
-          ["Milena", "Becker", "2009-11-27"],
-          ["Mika Rouven", "Braun", "2009-09-25"],
-          ["Lea-Sophie", "Federkeil", "2008-10-15"],
-          ["Mika", "Hartmeyer", "2009-07-15"],
-          ["Yvaine", "Kirkwoood", "2009-11-02"],
-          ["Fiqiri", "Koci", "2010-03-20"],
-          ["Sean", "Koller", "2010-08-07"],
-          ["Charlotte", "Mattes", "2011-05-18"],
-          ["Nina Sofie", "Mrosek", "2010-01-05"],
-          ["Annabell", "Stadtfeld", "2010-02-26"],
-          ["Luis", "Strunk", "2010-08-24"],
-          ["Denis", "Szalas", "2010-05-03"],
-          ["Quang Phu", "Ta", "2009-07-09"],
-          ["Jules Monty", "Valdés-Perseke", "2010-04-06"],
-          ["Niklas", "Zank", "2009-11-04"]
-        ];
-        const roster7g = [
-          ["Yasmin", "Almoflih", "2014-01-29"],
-          ["Burak", "Cosan", "2013-05-21"],
-          ["Ben", "Heinz", "2014-03-19"],
-          ["Răzvan-Marian", "Măslincă", "2014-04-14"],
-          ["Elena Ariana", "Pislea", "2014-05-09"],
-          ["Ayla", "Rößler", "2013-10-11"],
-          ["Selin", "Çevik", "2014-05-22"],
-          ["Sarah", "Karkus", "2014-04-15"],
-          ["Lilly-Sophie", "Kechler", "2014-07-25"],
-          ["Madita", "Philipp", "2013-06-25"]
-        ];
-        const studentPhotos = new Map([
-          [nameKey("Lawrence Surya Siddharta Adlkhah"), "student-photos/5b/photo-01.jpg"],
-          [nameKey("Yasmin Almoflih"), "student-photos/5b/photo-02.jpg"],
-          [nameKey("Emma Awwad"), "student-photos/5b/photo-03.jpg"],
-          [nameKey("Ally Benson"), "student-photos/5b/photo-04.jpg"],
-          [nameKey("Burak Cosan"), "student-photos/5b/photo-05.jpg"],
-          [nameKey("Philipp Diehlmann"), "student-photos/5b/photo-06.jpg"],
-          [nameKey("Hanna Dries"), "student-photos/5b/photo-07.jpg"],
-          [nameKey("Neah Eichenlaub"), "student-photos/5b/photo-08.jpg"],
-          [nameKey("Sophie Madeleine Entzminger"), "student-photos/5b/photo-09.jpg"],
-          [nameKey("Erion Gashi"), "student-photos/5b/photo-10.jpg"],
-          [nameKey("Erik Glaser"), "student-photos/5b/photo-11.jpg"],
-          [nameKey("Leander Gundermann"), "student-photos/5b/photo-12.jpg"],
-          [nameKey("Ben Heinz"), "student-photos/5b/photo-13.jpg"],
-          [nameKey("Pauline Minges"), "student-photos/5b/photo-14.jpg"],
-          [nameKey("Levy Molzberger"), "student-photos/5b/photo-15.jpg"],
-          [nameKey("Anton Müller"), "student-photos/5b/photo-16.jpg"],
-          [nameKey("Jakob Müller"), "student-photos/5b/photo-17.jpg"],
-          [nameKey("Răzvan-Marian Măslincă"), "student-photos/5b/photo-18.jpg"],
-          [nameKey("Oskar Nauerth"), "student-photos/5b/photo-19.jpg"],
-          [nameKey("Levi Pahle"), "student-photos/5b/photo-20.jpg"],
-          [nameKey("Elena Ariana Pislea"), "student-photos/5b/photo-22.jpg"],
-          [nameKey("Ayla Rößler"), "student-photos/5b/photo-23.jpg"],
-          [nameKey("Sophia Schmidtgen"), "student-photos/5b/photo-24.jpg"],
-          [nameKey("Ivan Šimunović"), "student-photos/5b/photo-25.jpg"],
-          [nameKey("Ben Trauth"), "student-photos/5b/photo-26.jpg"],
-          [nameKey("Lilli Werling"), "student-photos/5b/photo-27.jpg"],
-          [nameKey("Semih Yigit"), "student-photos/5b/photo-28.jpg"]
-        ]);
-        const makeRoster = (roster) => roster.map(([firstName, lastName, birthdate]) => {
-          const student = makeStudent(`${firstName} ${lastName}`, birthdate);
-          student.firstName = firstName;
-          student.lastName = lastName;
-          student.name = fullStudentName(student);
-          student.photo = studentPhotos.get(nameKey(student.name)) || "";
+        const now = new Date();
+        const dateAt = (offset) => {
+          const date = new Date(now);
+          date.setDate(date.getDate() + offset);
+          return isoFromDate(date);
+        };
+        const students = [
+          "Mila Muster", "Elias Beispiel", "Nora Wolkenfeld", "Ben Kiesel",
+          "Lina Morgenstern", "Sam Wintertal", "Ida Sommerwald", "Jonas Lindenweg"
+        ].map((name, index) => {
+          const birthday = dateAt([3, -2, 11, 40, 65, 110, 150, 210][index]);
+          const student = makeStudent(name, `2015-${birthday.slice(5)}`);
+          if (index < 4) student.photo = demoPortrait(index);
+          if (index === 0) student.notes = "Beispielnotiz: Rechenwege besonders schön erklärt.";
+          if (index === 2) student.remarks.push({ id: uid("remark"), date: dateAt(-2), text: "Hat ihrer Gruppe beim Erklären geholfen." });
           return student;
         });
-        const makeCourse = (group, subject, roster) => ({
-          id: uid("c"),
-          name: courseNameFromParts(group, subject),
-          group,
-          subject,
-          color: "#0b6d8d",
-          students: makeRoster(roster),
-          gradeColumns: [],
-          epoEntries: [],
-          oralEntries: [],
-          checkEntries: [],
-          checklists: [],
-          seatOrder: [],
-          seatPositions: {},
-          seatingPlans: [],
-          activeSeatingPlanId: ""
+        const ids = students.map((student) => student.id);
+        const courseId = uid("c");
+        const grades = (title, category, offset, values) => ({
+          id: uid("g"), title, category, date: dateAt(offset),
+          half: epoPeriodHalf(epoPeriodFromDate(dateAt(offset))), weight: 1,
+          grades: Object.fromEntries(values.flatMap((value, index) => value ? [[ids[index], value]] : []))
         });
-        const mathematics = makeCourse("5d", "Mathematik", roster5d);
-        const sport = makeCourse("5d", "Sport", roster5d);
-        const sport10c = makeCourse("10c", "Sport", roster10c);
-        const tutor7b = makeCourse("7b", "Tutorenstunde", roster7b);
-        const sport7b = makeCourse("7b", "Sport", roster7b);
-        const sport12GK = makeCourse("GK 12", "Sport", roster12SportGK);
-        const sport11GK = makeCourse("GK 11", "Sport", roster11SportGK);
-        const mathematics7g = makeCourse("7G", "Mathematik", roster7g);
-        return {
-          selectedCourseId: mathematics.id,
-          courses: [mathematics, sport, sport10c, tutor7b, sport7b, sport12GK, sport11GK, mathematics7g],
-          groupBooks: [makeGroupBook("5d"), makeGroupBook("10c"), makeGroupBook("7b"), makeGroupBook("GK 12"), makeGroupBook("GK 11"), makeGroupBook("7G")],
-          calendarEvents: [],
-          calendarShowBirthdays: true
+        const course = {
+          id: courseId, name: "5b Mathematik Testklasse", group: "5b", subject: "Mathematik", isDemo: true,
+          color: "#0b6d8d", gradingScale: "grades-plus-minus", hasClasswork: true,
+          students,
+          gradeColumns: [
+            grades("1. Klassenarbeit · Rechnen", "Klassenarbeit", -24, ["2+", "3", "1", "4", "2", "3-", "2", "5"]),
+            grades("2. Klassenarbeit · Geometrie", "Klassenarbeit", -9, ["2", "2-", "1-", "3", "3+", "4", "2+", "e"]),
+            grades("Kopfrechnen", "sonstige Leistung", -16, ["1", "3", "2", "4", "2-", "2", "1-", "3"]),
+            grades("Plakat · Rechenwege", "sonstige Leistung", -6, ["2+", "2", "1", "3", "2", "3", "2", "3+"]),
+            grades("Lernzielcheck · Zahlenstrahl", "sonstige Leistung", -2, ["1-", "2", "2+", "3", "2", "4+", "", "3"])
+          ],
+          checkEntries: [
+            { id: uid("e"), date: dateAt(-7), note: "Übungsblatt", homeworkMissing: [ids[1], ids[3]], materialMissing: [ids[4]] },
+            { id: uid("e"), date: dateAt(-3), note: "Geodreieck und Heft", homeworkMissing: [ids[5]], materialMissing: [ids[1], ids[7]] },
+            { id: uid("e"), date: dateAt(-1), note: "Hausaufgabenkontrolle", homeworkMissing: [ids[3]], materialMissing: [] }
+          ],
+          epoEntries: [
+            [0, "Mitarbeit", 2], [0, "Verhalten", 1], [1, "Mitarbeit", -1], [2, "Verhalten", 2],
+            [3, "Verhalten", -2], [4, "Mitarbeit", 0], [5, "Verhalten", -1], [6, "Mitarbeit", 1], [7, "Mitarbeit", 0]
+          ].map(([index, category, value]) => ({
+            id: uid("epo"), studentId: ids[index], category, value, date: dateAt(0), periodKey: currentEpoPeriodKey()
+          })),
+          checklists: [
+            { id: uid("cl"), title: "Lernzielcheck zurückgegeben", created: dateAt(-2), done: ids.slice(0, 5) },
+            { id: uid("cl"), title: "Geometrieheft kontrolliert", created: dateAt(-1), done: [ids[1], ids[3], ids[6]] }
+          ]
         };
+        const book = makeGroupBook(course.group, "Testklasse mit erfundenen Daten. Beispiel: Am Freitag Geometrie wiederholen.");
+        book.studentSheet.cells[nameKey(students[0].name)] = { [book.studentSheet.columns[0].id]: "Beispiel: Zusatzaufgabe fertig" };
+        const calendarEvents = [
+          ["Material für Geometrie mitbringen", 2, "09:25", "due", "Geodreieck und Zirkel"],
+          ["Elternabend der Testklasse", 8, "18:00", "none", "Beispieltermin für Kalender und Kursbuch"],
+          ["Mathe-Rallye", 13, "10:10", "none", "Treffpunkt: Klassenraum"]
+        ].map(([title, offset, time, reminder, note]) => ({
+          id: uid("cal"), title, date: dateAt(offset), time, reminder, note,
+          courseId, allCourses: false, created: dateAt(0)
+        }));
+        return { ...createDefaultData(), selectedCourseId: courseId, courses: [course], groupBooks: [book], calendarEvents };
       }
 
       function normalizeData(data) {
@@ -5848,84 +5734,6 @@
           const initialData = previousRaw
             ? normalizeData(JSON.parse(previousRaw))
             : normalizeData(createInitialData());
-          const has10cSport = initialData.courses.some((course) => groupKey(course) === "10c" && isSportCourse(course));
-          if (!has10cSport) {
-            const sport10c = createInitialData().courses.find((course) => groupKey(course) === "10c" && isSportCourse(course));
-            initialData.courses.push(sport10c);
-            initialData.groupBooks.push(makeGroupBook("10c"));
-          }
-          const initialCourses = createInitialData().courses;
-          const required7bCourses = initialCourses.filter((course) => groupKey(course) === "7b");
-          required7bCourses.forEach((requiredCourse) => {
-            const exists = initialData.courses.some((course) =>
-              groupKey(course) === "7b" && normalizeText(course.subject).toLowerCase() === normalizeText(requiredCourse.subject).toLowerCase()
-            );
-            if (!exists) initialData.courses.push(requiredCourse);
-          });
-          if (!initialData.groupBooks.some((book) => normalizeText(book.group).toLowerCase() === "7b")) {
-            initialData.groupBooks.push(makeGroupBook("7b"));
-          }
-          const has12SportGK = initialData.courses.some((course) => groupKey(course) === "gk 12" && isSportCourse(course));
-          if (!has12SportGK) {
-            const sport12GK = initialCourses.find((course) => groupKey(course) === "gk 12" && isSportCourse(course));
-            initialData.courses.push(sport12GK);
-          }
-          if (!initialData.groupBooks.some((book) => normalizeText(book.group).toLowerCase() === "gk 12")) {
-            initialData.groupBooks.push(makeGroupBook("GK 12"));
-          }
-          const has11SportGK = initialData.courses.some((course) => groupKey(course) === "gk 11" && isSportCourse(course));
-          if (!has11SportGK) {
-            const sport11GK = initialCourses.find((course) => groupKey(course) === "gk 11" && isSportCourse(course));
-            initialData.courses.push(sport11GK);
-          }
-          if (!initialData.groupBooks.some((book) => normalizeText(book.group).toLowerCase() === "gk 11")) {
-            initialData.groupBooks.push(makeGroupBook("GK 11"));
-          }
-          const canonical11Course = initialCourses.find((course) => groupKey(course) === "gk 11" && isSportCourse(course));
-          const existing11Course = initialData.courses.find((course) => groupKey(course) === "gk 11" && isSportCourse(course));
-          if (canonical11Course && existing11Course) {
-            canonical11Course.students.forEach((canonicalStudent) => {
-              const existingStudent = existing11Course.students.find((student) =>
-                nameKey(student.name) === nameKey(canonicalStudent.name) ||
-                nameKey(student.firstName) === nameKey(canonicalStudent.firstName)
-              );
-              if (!existingStudent) return;
-              existingStudent.firstName = canonicalStudent.firstName;
-              existingStudent.lastName = canonicalStudent.lastName;
-              existingStudent.name = canonicalStudent.name;
-              existingStudent.birthdate = canonicalStudent.birthdate;
-            });
-          }
-          const has7gMathematics = initialData.courses.some((course) => groupKey(course) === "7g" && isMathCourse(course));
-          if (!has7gMathematics) {
-            const mathematics7g = initialCourses.find((course) => groupKey(course) === "7g" && isMathCourse(course));
-            initialData.courses.push(mathematics7g);
-          }
-          if (!initialData.groupBooks.some((book) => normalizeText(book.group).toLowerCase() === "7g")) {
-            initialData.groupBooks.push(makeGroupBook("7G"));
-          }
-          const canonical7gCourse = initialCourses.find((course) => groupKey(course) === "7g" && isMathCourse(course));
-          const existing7gCourse = initialData.courses.find((course) => groupKey(course) === "7g" && isMathCourse(course));
-          if (canonical7gCourse && existing7gCourse) {
-            canonical7gCourse.students.forEach((canonicalStudent) => {
-              if (!existing7gCourse.students.some((student) => nameKey(student.name) === nameKey(canonicalStudent.name))) {
-                existing7gCourse.students.push(canonicalStudent);
-              }
-            });
-          }
-          initialData.courses
-            .filter((course) => ["7b", "7g"].includes(groupKey(course)))
-            .forEach((course) => {
-              const canonicalCourse = initialCourses.find((candidate) =>
-                groupKey(candidate) === groupKey(course) &&
-                normalizeText(candidate.subject).toLowerCase() === normalizeText(course.subject).toLowerCase()
-              );
-              if (!canonicalCourse) return;
-              course.students.forEach((student) => {
-                const canonicalStudent = canonicalCourse.students.find((candidate) => nameKey(candidate.name) === nameKey(student.name));
-                if (canonicalStudent?.photo) student.photo = canonicalStudent.photo;
-              });
-            });
           try {
             return await migrateToAppDatabase(initialData);
           } catch (error) {
@@ -6982,6 +6790,8 @@
       function renderCourses(...args) { return keepScrollWhile(() => { renderCoursesContent(...args); scheduleSidebarLabelFit(); }); }
 
       function renderCoursesContent(course) {
+        const hasOnlyDemo = state.courses.length === 1 && state.courses[0].isDemo === true;
+        $("#replaceWithDemoBtn").classList.toggle("hidden", hasOnlyDemo);
         $("#courseList").innerHTML = state.courses.map((item) => {
           const active = !view.homeOnly && item.id === course?.id ? " active" : "";
           return `
@@ -10697,6 +10507,22 @@
         }
       });
 
+      $("#replaceWithDemoBtn").addEventListener("click", () => {
+        if (state.courses.length) {
+          if (!confirm("Alle gespeicherten Klassen samt Klassendaten durch die Testklasse ersetzen? Vorher wird eine Sicherung heruntergeladen.")) return;
+          download(`schulportal-vor-testklasse-${todayIso()}.json`, backupPayload());
+        }
+        const demo = createInitialData();
+        const separateEvents = (state.calendarEvents || []).filter((event) => event.allCourses || !event.courseId);
+        state = normalizeData({
+          ...state,
+          courses: demo.courses,
+          groupBooks: demo.groupBooks,
+          calendarEvents: [...separateEvents, ...demo.calendarEvents],
+          selectedCourseId: demo.selectedCourseId
+        });
+        setSelectedCourse(demo.selectedCourseId);
+      });
       $("#newCourseBtn").addEventListener("click", openNewCourseModal);
       $("#newStudentBtn").addEventListener("click", openNewStudentModal);
       $("#homeLogo").addEventListener("click", openDailyOverview);
