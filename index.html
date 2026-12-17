@@ -428,6 +428,12 @@
     .timetable-grid .timetable-break td { background: var(--panel-2); color: var(--muted); font-size: 13px; }
     .timetable-grid .timetable-time { display: block; color: var(--muted); font-size: 12px; font-weight: normal; white-space: nowrap; }
 
+    #importantReminderModal { z-index: 80; }
+    .important-reminder-modal { width: min(520px, 100%); }
+    .important-reminder-row { display: grid; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .important-reminder-row strong { overflow-wrap: anywhere; }
+    .important-reminder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
     .calendar-badge {
       position: absolute;
       top: -7px;
@@ -4377,6 +4383,37 @@
     </section>
   </div>
 
+  <div id="importantDateModal" class="modal-backdrop hidden">
+    <section class="modal important-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="importantDateHeading">
+      <header>
+        <span id="importantDateHeading">Wichtiger Termin</span>
+        <button type="button" class="icon" data-close-important-date aria-label="Schließen">x</button>
+      </header>
+      <form class="inside stack" id="importantDateForm">
+        <label>Termin<input id="importantDateTitle" required maxlength="200" autocomplete="off"></label>
+        <label>Datum<input id="importantDateDay" type="date" required></label>
+        <label class="checkbox-row">
+          <input id="importantDateImmediate" type="checkbox">
+          Ab sofort bei jedem Öffnen erinnern
+        </label>
+        <div><button type="submit" class="primary">Termin speichern</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div id="importantReminderModal" class="modal-backdrop hidden">
+    <section class="modal important-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="importantReminderHeading">
+      <header>
+        <span id="importantReminderHeading">Erinnerung an wichtige Termine</span>
+        <button type="button" class="icon" data-close-important-reminder aria-label="Schließen und beim nächsten Öffnen wieder erinnern">x</button>
+      </header>
+      <div class="inside stack">
+        <div id="importantReminderList"></div>
+        <div><button type="button" class="primary" data-close-important-reminder>Schließen und erneut erinnern</button></div>
+      </div>
+    </section>
+  </div>
+
   <div id="timetableModal" class="modal-backdrop hidden">
     <section class="modal timetable-modal" role="dialog" aria-modal="true" aria-labelledby="timetableTitle">
       <header>
@@ -4612,6 +4649,7 @@
       }
 
       let timetableStartupHandled = false;
+      let importantReminderPending = true;
 
       function unlockApp() {
         $("#lockHint").textContent = "Entsperrt";
@@ -4625,6 +4663,7 @@
           const courseId = currentTimetableCourse(state, new Date());
           if (courseId) setSelectedCourse(courseId);
         }
+        showImportantRemindersOnOpen();
       }
 
       function lockAppAutomatically() {
@@ -4686,9 +4725,13 @@
           document.addEventListener(type, resetAutoLockTimer, { passive: true });
         });
         document.addEventListener("visibilitychange", () => {
-          if (document.hidden) return;
+          if (document.hidden) {
+            importantReminderPending = true;
+            return;
+          }
           if (Date.now() - lastActivityAt >= AUTO_LOCK_MS) lockAppAutomatically();
           else resetAutoLockTimer();
+          showImportantRemindersOnOpen();
         });
         screen.addEventListener("click", () => {
           if (screen.classList.contains("pattern-visible")) return;
@@ -4944,7 +4987,8 @@
         return {
           group,
           notes,
-          cardOrder: ["checklists", "notes", "birthdays", "events"],
+          cardOrder: ["checklists", "notes", "birthdays", "importantDates", "events"],
+          importantDates: [],
           attachments: [],
           studentSheet: {
             columns: [
@@ -5693,14 +5737,19 @@
             ? book.studentSheet.cells
             : {};
           const legacyDefaultOrder = ["birthdays", "events", "checklists", "notes"];
-          const defaultOrder = ["checklists", "notes", "birthdays", "events"];
+          const defaultOrder = ["checklists", "notes", "birthdays", "importantDates", "events"];
+          book.importantDates = normalizeImportantDates(book.importantDates);
           const savedOrder = Array.isArray(book.cardOrder) ? book.cardOrder.filter((key) => defaultOrder.includes(key)) : [];
           const usesLegacyDefault = savedOrder.length === legacyDefaultOrder.length
             && legacyDefaultOrder.every((key, index) => savedOrder[index] === key);
           book.cardOrder = usesLegacyDefault ? [...defaultOrder] : savedOrder;
           defaultOrder.forEach((key) => {
-            if (!book.cardOrder.includes(key)) book.cardOrder.push(key);
+            if (key !== "importantDates" && !book.cardOrder.includes(key)) book.cardOrder.push(key);
           });
+          if (!book.cardOrder.includes("importantDates")) {
+            const index = Math.max(book.cardOrder.indexOf("checklists"), book.cardOrder.indexOf("birthdays"));
+            book.cardOrder.splice(index + 1, 0, "importantDates");
+          }
         });
         data.groupBooks = data.groupBooks.filter((book) => book && knownGroups.has(normalizeText(book.group).toLowerCase()));
         knownGroups.forEach((key) => {
@@ -7396,6 +7445,73 @@
         $("#coursebookFileViewerBody").innerHTML = "";
       }
 
+      function importantDateToday(now = new Date()) {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit"
+        }).formatToParts(now);
+        const { year, month, day } = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+        return `${year}-${month}-${day}`;
+      }
+
+      function normalizeImportantDates(entries) {
+        if (!Array.isArray(entries)) return [];
+        return entries.filter((entry) => entry && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && normalizeText(entry.title))
+          .map((entry) => ({
+            id: normalizeText(entry.id) || uid("importantDate"),
+            date: entry.date,
+            title: normalizeText(entry.title),
+            immediate: entry.immediate === true
+          }))
+          .sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      function dueImportantDates(books, today) {
+        return books.flatMap((book) => (book.importantDates || [])
+          .filter((entry) => entry.immediate || entry.date <= today)
+          .map((entry) => ({ ...entry, group: book.group })))
+          .sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      function openImportantDateForm() {
+        $("#importantDateForm").reset();
+        $("#importantDateDay").value = importantDateToday();
+        $("#importantDateModal").classList.remove("hidden");
+        $("#importantDateTitle").focus();
+      }
+
+      function closeImportantDateForm() {
+        $("#importantDateModal").classList.add("hidden");
+        $("#newImportantDateBtn")?.focus();
+      }
+
+      function closeImportantReminders() {
+        $("#importantReminderModal").classList.add("hidden");
+      }
+
+      function renderImportantReminders() {
+        const reminders = dueImportantDates(state.groupBooks, importantDateToday());
+        if (!reminders.length) {
+          closeImportantReminders();
+          return;
+        }
+        $("#importantReminderList").innerHTML = reminders.map((entry) => `
+          <div class="important-reminder-row">
+            <strong>${escapeHtml(entry.title)}</strong>
+            <span class="muted">${formatDate(entry.date)} · ${escapeHtml(entry.group)}</span>
+            <div class="important-reminder-actions">
+              <button type="button" data-delete-important-date="${escapeHtml(entry.id)}" data-important-date-group="${escapeHtml(entry.group)}">Termin löschen</button>
+            </div>
+          </div>`).join("");
+        $("#importantReminderModal").classList.remove("hidden");
+        $("[data-close-important-reminder].primary").focus();
+      }
+
+      function showImportantRemindersOnOpen() {
+        if (!importantReminderPending || document.hidden || !$("#lockScreen").classList.contains("hidden")) return;
+        importantReminderPending = false;
+        renderImportantReminders();
+      }
+
       function renderCoursebook(...args) { return keepScrollWhile(() => renderCoursebookContent(...args)); }
 
       function renderCoursebookContent(course) {
@@ -7457,6 +7573,28 @@
               <header>Offene Checklisten</header>
               <div class="inside data-list">
                 ${checklistRows || `<span class="muted">Keine offenen Checklisten.</span>`}
+              </div>
+            </section>
+          `,
+          importantDates: `
+            <section class="plain-section coursebook-card" data-coursebook-card="importantDates" draggable="true">
+              <header class="section-header-action">
+                <span>Wichtige Termine</span>
+                <button type="button" class="round-image-button panel-add-button" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
+                  <img class="button-art" src="button-add.png" alt="">
+                </button>
+              </header>
+              <div class="inside data-list">
+                ${book.importantDates.map((entry) => `
+                  <div class="coursebook-event-row">
+                    <div class="compact-line">
+                      <strong>${escapeHtml(entry.title)}</strong>
+                      <span class="muted">${formatDate(entry.date)}${entry.immediate ? " · Erinnerung ab sofort" : ""}</span>
+                    </div>
+                    <button type="button" class="round-image-button coursebook-delete-event" data-delete-important-date="${escapeHtml(entry.id)}" data-important-date-group="${escapeHtml(book.group)}" title="Termin löschen" aria-label="Termin löschen">
+                      <img class="button-art" src="button-delete.png" alt="">
+                    </button>
+                  </div>`).join("") || '<span class="muted">Keine wichtigen Termine.</span>'}
               </div>
             </section>
           `,
@@ -10307,6 +10445,29 @@
       });
 
       document.addEventListener("click", (event) => {
+        if (event.target.closest("#newImportantDateBtn")) {
+          openImportantDateForm();
+          return;
+        }
+        if (event.target.closest("[data-close-important-date]")) {
+          closeImportantDateForm();
+          return;
+        }
+        if (event.target.closest("[data-close-important-reminder]")) {
+          closeImportantReminders();
+          return;
+        }
+        const deleteImportantDate = event.target.closest("[data-delete-important-date]");
+        if (deleteImportantDate) {
+          const book = state.groupBooks.find((item) => item.group === deleteImportantDate.dataset.importantDateGroup);
+          const id = deleteImportantDate.dataset.deleteImportantDate;
+          if (!book?.importantDates.some((entry) => entry.id === id)) return;
+          book.importantDates = book.importantDates.filter((entry) => entry.id !== id);
+          save();
+          if (!view.homeOnly && view.tab === "coursebook" && currentCourse()) renderCoursebook(currentCourse());
+          if (!$("#importantReminderModal").classList.contains("hidden")) renderImportantReminders();
+          return;
+        }
         const courseMenuButton = event.target.closest("[data-open-course-menu]");
         if (courseMenuButton) {
           event.stopPropagation();
@@ -10540,6 +10701,34 @@
       $("#homeLogo").addEventListener("click", openDailyOverview);
       $("#closeDailyOverviewBtn").addEventListener("click", closeDailyOverview);
       $("#openCalendarBtn").addEventListener("click", () => openCalendarView(view.calendarDate || todayIso()));
+      $("#importantDateForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const course = currentCourse();
+        const title = normalizeText($("#importantDateTitle").value);
+        const date = $("#importantDateDay").value;
+        if (!course || !title || !date) return;
+        const book = currentGroupBook(course);
+        book.importantDates = normalizeImportantDates([...(book.importantDates || []), {
+          id: uid("importantDate"), title, date, immediate: $("#importantDateImmediate").checked
+        }]);
+        save();
+        renderCoursebook(course);
+        closeImportantDateForm();
+      });
+
+      for (const [id, close] of [
+        ["importantDateModal", closeImportantDateForm],
+        ["importantReminderModal", closeImportantReminders]
+      ]) {
+        const modal = document.getElementById(id);
+        modal.addEventListener("click", (event) => {
+          if (event.target === modal) close();
+        });
+        modal.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") close();
+        });
+      }
+
       $("#openTimetableBtn").addEventListener("click", openTimetable);
       $("#closeTimetableBtn").addEventListener("click", closeTimetable);
       $("#timetableModal").addEventListener("click", (event) => {
