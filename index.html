@@ -6730,7 +6730,7 @@
               list,
               open: Math.max(0, groupCourse.students.length - list.done.length)
             }))
-            .filter((item) => item.open > 0)
+            .filter((item) => item.open > 0 || !groupCourse.students.length)
         );
       }
 
@@ -7854,10 +7854,15 @@
           `;
         }).join("");
         const checklistRows = openGroupChecklists(course).map((item) => `
-          <button type="button" class="compact-line" data-open-checklist="${escapeHtml(item.list.id)}" data-open-checklist-course="${escapeHtml(item.course.id)}">
-            <span class="coursebook-checklist-title">${escapeHtml(item.list.title)}</span>
-            <span class="muted">${escapeHtml(item.course.name)} · ${item.open} offen</span>
-          </button>
+          <div class="coursebook-event-row">
+            <button type="button" class="compact-line" data-open-checklist="${escapeHtml(item.list.id)}" data-open-checklist-course="${escapeHtml(item.course.id)}">
+              <span class="coursebook-checklist-title">${escapeHtml(item.list.title)}</span>
+              <span class="muted">${escapeHtml(item.course.name)} · ${item.course.students.length ? `${item.open} offen` : "Keine Schüler"}</span>
+            </button>
+            <button type="button" class="round-image-button coursebook-delete-event" data-delete-coursebook-checklist="${escapeHtml(item.list.id)}" data-checklist-owner="${escapeHtml(item.course.id)}" title="Checkliste löschen" aria-label="Checkliste löschen: ${escapeHtml(item.list.title)}">
+              <img class="button-art" src="button-delete.png?v=ui2" alt="">
+            </button>
+          </div>
         `).join("");
         const eventRows = calendarEventsForCourse(course).map((item) => `
           <div class="coursebook-event-row">
@@ -7884,7 +7889,12 @@
           `,
           checklists: `
             <section class="plain-section coursebook-card" data-coursebook-card="checklists" draggable="true">
-              <header>Offene Checklisten</header>
+              <header class="section-header-action compact-entry-header">
+                <span>${escapeHtml(coursebookTileLabels.checklists)}</span>
+                <button type="button" class="round-image-button compact-add-entry" id="newCoursebookChecklistBtn" title="Checkliste hinzufügen" aria-label="Checkliste hinzufügen">
+                  <img class="button-art" src="button-add.png?v=ui2" alt="">
+                </button>
+              </header>
               <div class="inside data-list">
                 ${checklistRows || `<span class="muted">Keine offenen Checklisten.</span>`}
               </div>
@@ -8012,8 +8022,10 @@
 
       function removeChecklist(course, list) {
         course.checklists = course.checklists.filter((item) => item.id !== list.id);
-        view.selectedChecklistId = null;
-        view.selectedChecklistCourseId = null;
+        if (view.selectedChecklistId === list.id && (!view.selectedChecklistCourseId || view.selectedChecklistCourseId === course.id)) {
+          view.selectedChecklistId = null;
+          view.selectedChecklistCourseId = null;
+        }
         save();
         render();
       }
@@ -10665,7 +10677,7 @@
       $("#mainContent").addEventListener("pointerdown", (event) => {
         const header = event.target.closest(".coursebook-card > header");
         const card = header?.closest("[data-coursebook-card]");
-        if (!card) return;
+        if (!card || event.target.closest("button")) return;
         if (event.pointerType === "mouse" && event.button !== 0) return;
         clearCoursebookDragState();
         view.coursebookDragKey = card.dataset.coursebookCard;
@@ -11061,6 +11073,19 @@
           view.selectedChecklistId = checklistButton.dataset.checklistId;
           view.selectedChecklistCourseId = checklistButton.dataset.checklistCourseId || currentCourse().id;
           renderChecklists(currentCourse());
+          return;
+        }
+
+        const deleteCoursebookChecklist = event.target.closest("[data-delete-coursebook-checklist]");
+        if (deleteCoursebookChecklist) {
+          const course = currentCourse();
+          if (!course) return;
+          const owner = groupedCourses(course).find((item) => item.id === deleteCoursebookChecklist.dataset.checklistOwner);
+          const list = owner?.checklists.find((item) => item.id === deleteCoursebookChecklist.dataset.deleteCoursebookChecklist);
+          if (list && confirm(`Checkliste „${list.title}“ löschen?`)) {
+            removeChecklist(owner, list);
+            $("#newCoursebookChecklistBtn")?.focus({ preventScroll: true });
+          }
           return;
         }
 
@@ -12016,7 +12041,10 @@
           }
         }
 
-        if (event.target.id === "newChecklistBtn") openNewChecklistModal();
+        if (event.target.closest("#newChecklistBtn, #newCoursebookChecklistBtn")) {
+          openNewChecklistModal();
+          return;
+        }
 
         if (event.target.id === "addRemarkBtn") addStudentRemark(currentCourse(), view.selectedStudentId);
 
