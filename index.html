@@ -2220,7 +2220,7 @@
     }
 
     .coursebook-note-editor { min-height: 135px; resize: vertical; }
-    .coursebook-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .coursebook-note-text { font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
 
     .coursebook-card header {
       cursor: grab;
@@ -7820,7 +7820,7 @@
                 ${book.noteEntries.map((note) => `
                   <div class="coursebook-event-row">
                     <button type="button" class="compact-line" data-edit-coursebook-note="${escapeHtml(note.id)}" title="Notiz bearbeiten">
-                      <strong class="coursebook-note-text">${escapeHtml(note.text)}</strong>
+                      <span class="coursebook-note-text">${escapeHtml(note.text)}</span>
                       ${note.date ? `<span class="muted">${formatDate(note.date)}</span>` : ""}
                     </button>
                     <button type="button" class="round-image-button coursebook-delete-event" data-delete-coursebook-note="${escapeHtml(note.id)}" title="Notiz löschen" aria-label="Notiz löschen">
