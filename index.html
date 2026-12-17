@@ -2264,8 +2264,28 @@
     }
 
     .coursebook-card[data-coursebook-card="importantDates"] header {
+      position: relative;
+      padding-inline-end: 54px;
       background: var(--pastel-header);
       border-left: 5px solid var(--accent-strong);
+    }
+
+    button.coursebook-add-date {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 8px;
+      margin-block: auto;
+      width: 40px;
+      min-width: 40px;
+      height: 40px;
+      min-height: 40px;
+      display: grid;
+      place-items: center;
+    }
+
+    button.coursebook-add-date .button-art {
+      width: 30px;
+      height: 30px;
     }
 
     .coursebook-card.dragging {
@@ -7728,7 +7748,7 @@
             <section class="plain-section coursebook-card" data-coursebook-card="importantDates" draggable="true">
               <header class="section-header-action">
                 <span>Wichtige Termine</span>
-                <button type="button" class="round-image-button panel-add-button" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
+                <button type="button" class="round-image-button coursebook-add-date" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
                   <img class="button-art" src="button-add.png" alt="">
                 </button>
               </header>
