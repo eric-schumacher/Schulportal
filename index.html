@@ -3692,7 +3692,7 @@
       content: "";
       position: absolute;
       inset: 0;
-      background: #fff url("schulportal-logo.png") center / min(96vw, 96vh) auto no-repeat;
+      background: #fff url("schulportal-logo.svg") center / min(96vw, 96vh) auto no-repeat;
       filter: saturate(1.05);
     }
 
@@ -3852,7 +3852,7 @@
     <header class="topbar">
       <div class="brand">
         <button type="button" class="brand-home" id="homeLogo" title="Tagesübersicht öffnen" aria-label="Tagesübersicht öffnen">
-          <img class="brand-logo-full" src="schulportal-logo-home.png" alt="Schulportal">
+          <img class="brand-logo-full" src="schulportal-logo-home.svg" alt="Schulportal. Organisieren. Verwaltung. Notengebung.">
         </button>
         <span id="todayLabel"></span>
         <button type="button" class="calendar-icon-button" id="openCalendarBtn" title="Kalender öffnen" aria-label="Kalender öffnen">
@@ -4081,6 +4081,21 @@
             <button type="button" id="addCourseAbsenceCategory">Kategorie hinzufügen</button>
           </fieldset>
           <button type="submit" class="primary" id="courseFormSubmit">Kurs erstellen</button>
+        </form>
+      </section>
+    </div>
+    <div id="absenceCategoryModal" class="modal-backdrop hidden">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="absenceCategoryTitle">
+        <header>
+          <span id="absenceCategoryTitle">Versäumniskategorien</span>
+          <button type="button" class="icon" id="closeAbsenceCategoryBtn" aria-label="Schließen">x</button>
+        </header>
+        <form class="inside stack" id="absenceCategoryForm">
+          <div class="stack" id="trackingAbsenceRows"></div>
+          <div class="important-reminder-actions">
+            <button type="button" id="addTrackingAbsenceCategory">Kategorie hinzufügen</button>
+            <button type="submit" class="primary">Kategorien speichern</button>
+          </div>
         </form>
       </section>
     </div>
@@ -6819,6 +6834,7 @@
       }
 
       function setSelectedCourse(courseId) {
+        if (document.activeElement?.matches("[data-student-list-search]")) document.activeElement.blur();
         state.selectedCourseId = courseId;
         const course = currentCourse();
         view.homeOnly = false;
@@ -7127,7 +7143,7 @@
 
       function trackingFields(values) {
         return `<div class="full tracking-fields">
-          <label>Datum<input type="date" name="date" value="${escapeHtml(values?.date || todayIso())}" required></label>
+          <label>Datum<input type="date" name="date" value="${escapeHtml(values?.date ?? todayIso())}" required></label>
           <label>Notiz<input name="note" value="${escapeHtml(values?.note || "")}" placeholder="Notiz hinzufügen"></label>
         </div>`;
       }
@@ -9142,7 +9158,6 @@
 
       function fillCourseForm(course) {
         $("#courseForm").dataset.courseId = course?.id || "";
-        $("#courseForm").trackingDraft = null;
         $("#courseModalTitle").textContent = course ? "Kurseinstellungen" : "Neuer Kurs";
         $("#courseFormSubmit").textContent = course ? "Änderungen speichern" : "Kurs erstellen";
         $("#courseDisplayNameField").classList.toggle("hidden", !course);
@@ -9168,13 +9183,13 @@
           : "";
         $("#courseAbsenceRows").innerHTML = "";
         $("#courseAbsenceSettings").classList.toggle("hidden", !course);
-        if (course) absenceCategories(course).forEach(addCourseAbsenceRow);
+        if (course) absenceCategories(course).forEach((category) => addCourseAbsenceRow(category));
         $("#courseModal").classList.remove("hidden");
         $(course ? "#courseDisplayNameInput" : "#courseNameInput").focus();
       }
 
-      function addCourseAbsenceRow({ id, label, active }, isNew = false) {
-        $("#courseAbsenceRows").insertAdjacentHTML("beforeend", `
+      function addCourseAbsenceRow({ id, label, active }, isNew = false, rows = $("#courseAbsenceRows")) {
+        rows.insertAdjacentHTML("beforeend", `
           <div class="stack" data-absence-category="${escapeHtml(id)}">
             <input type="text" aria-label="Kategoriename" placeholder="Kategoriename" value="${escapeHtml(label)}" required>
             <label class="checkbox-row"><input type="checkbox" ${active ? "checked" : ""}> Bei neuen Einträgen anzeigen</label>
@@ -9182,8 +9197,8 @@
           </div>`);
       }
 
-      function courseAbsenceSettingsFromForm() {
-        return $$("[data-absence-category]", $("#courseAbsenceRows")).map((row) => ({
+      function courseAbsenceSettingsFromForm(rows = $("#courseAbsenceRows")) {
+        return $$("[data-absence-category]", rows).map((row) => ({
           id: row.dataset.absenceCategory,
           label: normalizeText($('input[type="text"]', row).value),
           active: $('input[type="checkbox"]', row).checked
@@ -11064,13 +11079,46 @@
 
       $("#courseSubjectSelect").addEventListener("change", syncCourseSubjectField);
       $("#courseFeedbackGrade").addEventListener("change", syncCourseFeedbackHelp);
-      $("#addCourseAbsenceCategory").addEventListener("click", () => {
-        addCourseAbsenceRow({ id: uid("absence"), label: "", active: true }, true);
-        $("#courseAbsenceRows").lastElementChild.querySelector("input").focus();
-      });
+      for (const [addButton, rowContainer] of [
+        ["#addCourseAbsenceCategory", "#courseAbsenceRows"],
+        ["#addTrackingAbsenceCategory", "#trackingAbsenceRows"]
+      ]) {
+        const rows = $(rowContainer);
+        $(addButton).addEventListener("click", () => {
+          addCourseAbsenceRow({ id: uid("absence"), label: "", active: true }, true, rows);
+          $("input", rows.lastElementChild).focus();
+        });
+        rows.addEventListener("click", (event) => {
+          if (event.target.matches("[data-remove-new-absence]")) event.target.closest("[data-absence-category]").remove();
+        });
+      }
 
-      $("#courseAbsenceRows").addEventListener("click", (event) => {
-        if (event.target.matches("[data-remove-new-absence]")) event.target.closest("[data-absence-category]").remove();
+      function closeAbsenceCategoryModal() {
+        $("#absenceCategoryModal").classList.add("hidden");
+        $("#trackingCategorySettingsBtn")?.focus();
+      }
+
+      $("#closeAbsenceCategoryBtn").addEventListener("click", closeAbsenceCategoryModal);
+      $("#absenceCategoryModal").addEventListener("click", (event) => {
+        if (event.target === event.currentTarget) closeAbsenceCategoryModal();
+      });
+      $("#absenceCategoryModal").addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeAbsenceCategoryModal();
+      });
+      $("#absenceCategoryForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const course = currentCourse();
+        const trackingForm = $("#trackingForm");
+        if (!course || course.id !== event.currentTarget.dataset.courseId || !trackingForm) return;
+        const categories = courseAbsenceSettingsFromForm($("#trackingAbsenceRows"));
+        if (categories.some(({ label }) => !label)) return;
+        const draft = trackingValuesFromForm(trackingForm, view.editingEntryId || "tracking-draft");
+        draft.date = trackingForm.elements.namedItem("date").value;
+        draft.note = trackingForm.elements.namedItem("note").value;
+        course.absenceCategories = categories;
+        save();
+        renderTracking(course, draft);
+        closeAbsenceCategoryModal();
       });
 
       $("#courseForm").addEventListener("submit", (event) => {
@@ -11093,9 +11141,7 @@
         const courseId = event.currentTarget.dataset.courseId;
         if (courseId) {
           const course = state.courses.find((item) => item.id === courseId);
-          const draft = event.currentTarget.trackingDraft;
           if (!course || !updateCourseSettings(course, className, subject, settings)) return;
-          if (draft && course.id === currentCourse()?.id) renderTracking(course, draft);
         } else {
           addCourse(className, subject, settings);
         }
@@ -11525,10 +11571,14 @@
         if (event.target.id === "csvBtn") exportCsv(currentCourse());
 
         if (event.target.id === "trackingCategorySettingsBtn") {
-          const draft = trackingValuesFromForm($("#trackingForm"), view.editingEntryId || "tracking-draft");
-          openCourseSettings(currentCourse());
-          $("#courseForm").trackingDraft = draft;
-          $("#courseAbsenceSettings").querySelector("input").focus();
+          const course = currentCourse();
+          if (!course) return;
+          const rows = $("#trackingAbsenceRows");
+          rows.innerHTML = "";
+          absenceCategories(course).forEach((category) => addCourseAbsenceRow(category, false, rows));
+          $("#absenceCategoryForm").dataset.courseId = course.id;
+          $("#absenceCategoryModal").classList.remove("hidden");
+          $("input", rows)?.focus();
           return;
         }
 
