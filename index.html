@@ -398,6 +398,36 @@
       object-fit: contain;
     }
 
+    .timetable-icon {
+      width: 23px;
+      height: 23px;
+      border: 2px solid currentColor;
+      border-radius: 4px;
+      color: #67717c;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 2px;
+      padding: 3px;
+      box-sizing: border-box;
+    }
+
+    .timetable-icon > span { border-radius: 1px; background: currentColor; }
+    .timetable-modal { width: min(940px, 100%); }
+    .timetable-scroll { overflow: auto; }
+    .timetable-grid { width: 100%; min-width: 685px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+    .timetable-grid th, .timetable-grid td { padding: 7px; border-bottom: 1px solid var(--line); text-align: left; }
+    .timetable-grid th:first-child { width: 117px; }
+    .timetable-grid th[scope="row"], .timetable-grid thead th:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--panel);
+    }
+    .timetable-grid select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+    .timetable-grid .timetable-break td { background: var(--panel-2); color: var(--muted); font-size: 13px; }
+    .timetable-grid .timetable-time { display: block; color: var(--muted); font-size: 12px; font-weight: normal; white-space: nowrap; }
+
     .calendar-badge {
       position: absolute;
       top: -7px;
@@ -3796,6 +3826,9 @@
           <img class="calendar-icon-image" src="calendar-icon.png" alt="" aria-hidden="true">
           <span class="calendar-badge hidden" id="calendarTodayBadge">0</span>
         </button>
+        <button type="button" class="calendar-icon-button" id="openTimetableBtn" title="Stundenplan öffnen" aria-label="Stundenplan öffnen">
+          <span class="timetable-icon" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        </button>
         <button type="button" class="calendar-icon-button notes-icon-button" id="openGeneralNotesBtn" title="Allgemeine Notizen öffnen" aria-label="Allgemeine Notizen öffnen">
           <img class="notes-icon-image" src="notes-icon.png" alt="" aria-hidden="true">
         </button>
@@ -4344,6 +4377,24 @@
     </section>
   </div>
 
+  <div id="timetableModal" class="modal-backdrop hidden">
+    <section class="modal timetable-modal" role="dialog" aria-modal="true" aria-labelledby="timetableTitle">
+      <header>
+        <span id="timetableTitle">Stundenplan</span>
+        <button type="button" class="icon" id="closeTimetableBtn" aria-label="Stundenplan schließen">x</button>
+      </header>
+      <form class="inside stack" id="timetableForm">
+        <label class="checkbox-row">
+          <input type="checkbox" id="timetableAutoOpen">
+          Beim Start den Kurs der aktuellen Stunde öffnen
+        </label>
+        <p class="muted hidden" id="timetableNoCourses">Lege zuerst einen Kurs an, um ihn hier zu verknüpfen.</p>
+        <div class="timetable-scroll" id="timetableGrid"></div>
+        <div><button type="submit" class="primary">Stundenplan speichern</button></div>
+      </form>
+    </section>
+  </div>
+
   <div id="generalNotesModal" class="modal-backdrop hidden">
     <section class="modal general-notes-modal">
       <header>
@@ -4560,6 +4611,8 @@
         updateLockLine();
       }
 
+      let timetableStartupHandled = false;
+
       function unlockApp() {
         $("#lockHint").textContent = "Entsperrt";
         const screen = $("#lockScreen");
@@ -4567,6 +4620,11 @@
         screen.classList.remove("pattern-visible");
         resetLockPattern();
         resetAutoLockTimer();
+        if (!timetableStartupHandled) {
+          timetableStartupHandled = true;
+          const courseId = currentTimetableCourse(state, new Date());
+          if (courseId) setSelectedCourse(courseId);
+        }
       }
 
       function lockAppAutomatically() {
@@ -5447,6 +5505,7 @@
       function normalizeData(data) {
         if (!data || !Array.isArray(data.courses)) return createDefaultData();
         data.generalNotes = String(data.generalNotes || "");
+        data.timetable = normalizeTimetable(data.timetable, data.courses);
         data.groupBooks = Array.isArray(data.groupBooks) ? data.groupBooks : [];
         data.calendarEvents = Array.isArray(data.calendarEvents) ? data.calendarEvents : [];
         data.calendarShowBirthdays = data.calendarShowBirthdays !== false;
@@ -5819,6 +5878,61 @@
           console.error("Speicher konnte nicht geladen werden:", error);
           return normalizeData(createInitialData());
         }
+      }
+
+      const timetableDays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
+      const timetableRows = [
+        { hour: 1, start: "07:40", end: "08:25" },
+        { hour: 2, start: "08:25", end: "09:10" },
+        { label: "Pause", start: "09:10", end: "09:25" },
+        { hour: 3, start: "09:25", end: "10:10" },
+        { hour: 4, start: "10:10", end: "10:55" },
+        { label: "Pause", start: "10:55", end: "11:10" },
+        { hour: 5, start: "11:10", end: "11:55" },
+        { hour: 6, start: "11:55", end: "12:40" },
+        { label: "Mittagspause", start: "12:40", end: "13:20" },
+        { hour: 7, start: "13:20", end: "14:05" },
+        { hour: 8, start: "14:05", end: "14:50" },
+        { hour: 9, start: "14:50", end: "15:35" },
+        { hour: 10, start: "15:35", end: "16:20" }
+      ];
+
+      const timetableClock = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Berlin",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      });
+
+      function timetableSlotKey(day, hour) {
+        return `${day}-${hour}`;
+      }
+
+      function normalizeTimetable(saved, courses) {
+        const ids = new Set(courses.map((course) => course?.id));
+        const slots = {};
+        timetableDays.forEach((_, day) => {
+          for (const { hour } of timetableRows) {
+            if (!hour) continue;
+            const key = timetableSlotKey(day, hour);
+            const courseId = saved?.slots?.[key];
+            if (courseId && ids.has(courseId)) slots[key] = courseId;
+          }
+        });
+        return { autoOpen: saved?.autoOpen === true, slots };
+      }
+
+      function currentTimetableCourse(appState, now) {
+        if (!appState.timetable?.autoOpen) return "";
+        const parts = Object.fromEntries(timetableClock.formatToParts(now).map(({ type, value }) => [type, value]));
+        const day = ["Mon", "Tue", "Wed", "Thu", "Fri"].indexOf(parts.weekday);
+        if (day < 0) return "";
+        const time = `${parts.hour}:${parts.minute}`;
+        const row = timetableRows.find(({ hour, start, end }) => hour && start <= time && time < end);
+        if (!row) return "";
+        const courseId = appState.timetable.slots[timetableSlotKey(day, row.hour)];
+        return appState.courses.some((course) => course.id === courseId) ? courseId : "";
       }
 
       let state = await loadData();
@@ -6683,6 +6797,39 @@
         renderCalendarBadge();
         if (view.tab === "coursebook" && currentCourse()) renderCoursebook(currentCourse());
         closeCalendarEventModal();
+      }
+
+      function openTimetable() {
+        const { autoOpen, slots } = normalizeTimetable(state.timetable, state.courses);
+        $("#timetableAutoOpen").checked = autoOpen;
+        $("#timetableNoCourses").classList.toggle("hidden", state.courses.length > 0);
+        const headers = timetableDays.map((day) => `<th scope="col">${day}</th>`).join("");
+        const rows = timetableRows.map(({ hour, label, start, end }) => {
+          if (!hour) {
+            return `<tr class="timetable-break"><td colspan="${timetableDays.length + 1}">${label} · ${start}–${end}</td></tr>`;
+          }
+          const cells = timetableDays.map((day, index) => {
+            const key = timetableSlotKey(index, hour);
+            const options = state.courses.map((course) =>
+              `<option value="${escapeHtml(course.id)}"${slots[key] === course.id ? " selected" : ""}>${escapeHtml(course.name)}</option>`
+            ).join("");
+            return `<td><select data-timetable-slot="${key}" aria-label="${day}, ${hour}. Stunde"${state.courses.length ? "" : " disabled"}>
+              <option value="">Frei</option>
+              ${options}
+            </select></td>`;
+          }).join("");
+          return `<tr><th scope="row">${hour}. Stunde<span class="timetable-time">${start}–${end}</span></th>${cells}</tr>`;
+        }).join("");
+        $("#timetableGrid").innerHTML = `<table class="timetable-grid" aria-label="Wochenstundenplan">
+          <thead><tr><th scope="col">Stunde</th>${headers}</tr></thead><tbody>${rows}</tbody>
+        </table>`;
+        $("#timetableModal").classList.remove("hidden");
+        $("#timetableAutoOpen").focus();
+      }
+
+      function closeTimetable() {
+        $("#timetableModal").classList.add("hidden");
+        $("#openTimetableBtn").focus();
       }
 
       function setSelectedCourse(courseId) {
@@ -8756,6 +8903,7 @@
       function deleteCourse(course) {
         if (!confirm(`Kurs "${course.name}" wirklich löschen?`)) return;
         state.courses = state.courses.filter((item) => item.id !== course.id);
+        state.timetable = normalizeTimetable(state.timetable, state.courses);
         state.selectedCourseId = state.courses[0]?.id || "";
         view.tab = "coursebook";
         view.selectedStudentId = state.courses[0]?.students[0]?.id || null;
@@ -10392,6 +10540,23 @@
       $("#homeLogo").addEventListener("click", openDailyOverview);
       $("#closeDailyOverviewBtn").addEventListener("click", closeDailyOverview);
       $("#openCalendarBtn").addEventListener("click", () => openCalendarView(view.calendarDate || todayIso()));
+      $("#openTimetableBtn").addEventListener("click", openTimetable);
+      $("#closeTimetableBtn").addEventListener("click", closeTimetable);
+      $("#timetableModal").addEventListener("click", (event) => {
+        if (event.target.id === "timetableModal") closeTimetable();
+      });
+      $("#timetableModal").addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeTimetable();
+      });
+      $("#timetableForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const slots = Object.fromEntries($$("select[data-timetable-slot]", event.currentTarget)
+          .filter((select) => select.value)
+          .map((select) => [select.dataset.timetableSlot, select.value]));
+        state.timetable = normalizeTimetable({ autoOpen: $("#timetableAutoOpen").checked, slots }, state.courses);
+        save();
+        closeTimetable();
+      });
       $("#openGeneralNotesBtn").addEventListener("click", openGeneralNotes);
       $("#closeGeneralNotesBtn").addEventListener("click", closeGeneralNotes);
       $("#generalNotesInput").addEventListener("input", (event) => {
