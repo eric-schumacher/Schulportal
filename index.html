@@ -3872,6 +3872,51 @@
       88% { transform: translateX(6px); }
     }
   </style>
+  <script>
+    (() => {
+      const icons = {
+        "button-download.png": ["#6713ab", "DOWNLOAD", '<path d="M12 7h24l7 7v17H12z M18 7v10h16V7 M18 31v-9h19v9 M28 33v11m-6-5 6 6 6-6"/>'],
+        "button-upload.webp": ["#075a99", "UPLOAD", '<path d="M13 8h17l8 8v22H13z M30 8v9h8 M26 38V24m-6 6 6-6 6 6"/>'],
+        "button-delete.png": ["#bd090e", "LÖSCHEN", '<path d="M15 16h26m-23 0 2 24h16l2-24m-15-1v-5h10v5m-8 7v12m6-12v12"/>'],
+        "button-add.png": ["#108850", "", '<path d="M28 15v26M15 28h26"/>'],
+        "button-incognito.png": ["#546474", "", '<path d="M11 28q17-19 34 0-17 19-34 0zM12 45 44 12"/>'],
+        "calendar-icon.png": ["", "", '<path d="M9 13h38v33H9z M17 8v10m22-10v10M9 23h38m-29 8h5m5 0h5m5 0h3m-23 7h5m5 0h5"/>'],
+        "notes-icon.png": ["", "", '<path d="M12 8h32v39H12zM9 15h8M9 24h8M9 33h8m7-16h13M24 25h13M24 33h9"/>']
+      };
+      function fallbackArtwork(file) {
+        if (file === "schulportal-logo-home.svg") {
+          return '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="54" viewBox="0 0 220 54"><path d="M4 13q12-4 22 3 10-7 22-3v26q-12-4-22 3-10-7-22-3z" fill="#0877b8"/><path d="M26 17v24" fill="none" stroke="#fff" stroke-width="2"/><text x="54" y="28" fill="#10396c" font-family="sans-serif" font-size="24" font-weight="700">Schulportal</text><text x="55" y="42" fill="#10396c" font-family="sans-serif" font-size="9">Organisieren, Verwalten, Noten</text></svg>';
+        }
+        const icon = icons[file];
+        if (!icon) return "";
+        const [color, label, art] = icon;
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">' +
+          (color ? '<circle cx="28" cy="28" r="26" fill="' + color + '" stroke="#fff" stroke-width="2"/>' : '') +
+          '<g fill="none" stroke="' + (color ? '#fff' : '#222') + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"' +
+          (label ? ' transform="translate(6 1) scale(.8)"' : '') + '>' + art + '</g>' +
+          (label ? '<text x="28" y="46" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="7" font-weight="700">' + label + '</text>' : '') +
+          '</svg>';
+      }
+
+      function useFallback(image) {
+        if (!(image instanceof HTMLImageElement) || !image.matches(".button-art, .brand-logo-full, .calendar-icon-image, .notes-icon-image")) return;
+        const source = image.getAttribute("src") || "";
+        if (!source || source.startsWith("data:")) return;
+        const name = source.split("?")[0].split("/").pop();
+        const artwork = fallbackArtwork(name);
+        if (!artwork) return;
+        image.dataset.originalArtwork = source;
+        image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(artwork);
+      }
+
+      document.addEventListener("error", (event) => useFallback(event.target), true);
+      window.addEventListener("online", () => {
+        document.querySelectorAll("img[data-original-artwork]").forEach((image) => {
+          image.src = image.dataset.originalArtwork;
+        });
+      });
+    })();
+  </script>
 </head>
 <body>
   <div id="lockScreen" class="lock-screen" role="dialog" aria-modal="true" aria-label="App entsperren">
@@ -3898,11 +3943,11 @@
     <header class="topbar">
       <div class="brand">
         <button type="button" class="brand-home" id="homeLogo" title="Tagesübersicht öffnen" aria-label="Tagesübersicht öffnen">
-          <img class="brand-logo-full" src="schulportal-logo-home.svg?v=noten" alt="Schulportal. Organisieren, Verwalten, Noten">
+          <img class="brand-logo-full" src="schulportal-logo-home.svg?v=ui2" alt="Schulportal. Organisieren, Verwalten, Noten">
         </button>
         <span id="todayLabel"></span>
         <button type="button" class="calendar-icon-button" id="openCalendarBtn" title="Kalender öffnen" aria-label="Kalender öffnen">
-          <img class="calendar-icon-image" src="calendar-icon.png" alt="" aria-hidden="true">
+          <img class="calendar-icon-image" src="calendar-icon.png?v=ui2" alt="" aria-hidden="true">
           <span class="calendar-badge hidden" id="calendarTodayBadge">0</span>
         </button>
         <button type="button" class="calendar-icon-button" id="openTimetableBtn" title="Stundenplan öffnen" aria-label="Stundenplan öffnen">
@@ -3918,7 +3963,7 @@
           </svg>
         </button>
         <button type="button" class="calendar-icon-button notes-icon-button" id="openGeneralNotesBtn" title="Allgemeine Notizen öffnen" aria-label="Allgemeine Notizen öffnen">
-          <img class="notes-icon-image" src="notes-icon.png" alt="" aria-hidden="true">
+          <img class="notes-icon-image" src="notes-icon.png?v=ui2" alt="" aria-hidden="true">
         </button>
       </div>
       <div class="course-heading">
@@ -3927,7 +3972,7 @@
       </div>
       <div class="top-actions">
         <button type="button" class="top-icon-button image-button" id="exportBtn" title="Sicherung speichern" aria-label="Sicherung speichern">
-          <img class="button-art" src="button-download.png" alt="">
+          <img class="button-art" src="button-download.png?v=ui2" alt="">
         </button>
         <button type="button" class="top-icon-button image-button" id="openAppSettingsBtn" title="Einstellungen" aria-label="Einstellungen">
           <span class="settings-button-art" aria-hidden="true">
@@ -3941,10 +3986,10 @@
           </span>
         </button>
         <button type="button" class="top-icon-button image-button" id="importBtn" title="Sicherung laden" aria-label="Sicherung laden">
-          <img class="button-art" src="button-upload.webp" alt="">
+          <img class="button-art" src="button-upload.webp?v=ui2" alt="">
         </button>
         <button type="button" class="top-icon-button image-button" id="clearDataBtn" title="Alle Daten löschen" aria-label="Alle Daten löschen">
-          <img class="button-art" src="button-delete.png" alt="">
+          <img class="button-art" src="button-delete.png?v=ui2" alt="">
         </button>
         <input class="hidden" type="file" id="importFile" accept="application/json,.json">
       </div>
@@ -3956,7 +4001,7 @@
           <button type="button" class="panel-title-button" id="toggleCoursesBtn" aria-expanded="true" aria-controls="courseList" title="Kurse ein- oder ausklappen">Kurse <span aria-hidden="true">▾</span></button>
           <div class="panel-actions">
             <button type="button" class="round-image-button panel-add-button" id="newCourseBtn" title="Kurs hinzufügen" aria-label="Kurs hinzufügen">
-              <img class="button-art" src="button-add.png" alt="">
+              <img class="button-art" src="button-add.png?v=ui2" alt="">
             </button>
           </div>
         </div>
@@ -3972,7 +4017,7 @@
           <div class="panel-actions">
             <span id="studentCount" class="muted"></span>
             <button type="button" class="round-image-button panel-add-button" id="newStudentBtn" title="Schüler hinzufügen" aria-label="Schüler hinzufügen">
-              <img class="button-art" src="button-add.png" alt="">
+              <img class="button-art" src="button-add.png?v=ui2" alt="">
             </button>
           </div>
         </div>
@@ -4508,7 +4553,7 @@
         <div class="full modal-actions">
           <button type="submit" class="primary">Speichern</button>
           <button type="button" id="deleteCalendarEventBtn" class="round-image-button hidden" title="Termin löschen" aria-label="Termin löschen">
-            <img class="button-art" src="button-delete.png" alt="">
+            <img class="button-art" src="button-delete.png?v=ui2" alt="">
           </button>
         </div>
       </form>
@@ -7323,13 +7368,13 @@
           <div class="toolbar simple-toolbar">
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="round-image-button" id="openGradeModalBtn" title="Leistung hinzufügen" aria-label="Leistung hinzufügen">
-                <img class="button-art" src="button-add.png" alt="">
+                <img class="button-art" src="button-add.png?v=ui2" alt="">
               </button>
               <button type="button" class="round-image-button" id="deleteAllGradesBtn" title="alle Leistungen löschen" aria-label="alle Leistungen löschen">
-                <img class="button-art" src="button-delete.png" alt="">
+                <img class="button-art" src="button-delete.png?v=ui2" alt="">
               </button>
               <button type="button" class="round-image-button incognito-button${privacyActive ? " active" : ""}" id="toggleGradePrivacyBtn" title="Inkognito-Modus" aria-label="Inkognito-Modus" aria-pressed="${privacyActive ? "true" : "false"}">
-                <img class="button-art" src="button-incognito.png" alt="">
+                <img class="button-art" src="button-incognito.png?v=ui2" alt="">
               </button>
             </div>
           </div>
@@ -7397,7 +7442,7 @@
               <button type="button" id="openTrackingDetailsBtn">Details</button>
               <button type="button" id="newEntryBtn">Neu</button>
               <button type="button" id="trackingCategorySettingsBtn">Kategorien bearbeiten</button>
-              ${entry ? `<button type="button" class="round-image-button" id="deleteEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png" alt=""></button>` : ""}
+              ${entry ? `<button type="button" class="round-image-button" id="deleteEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png?v=ui2" alt=""></button>` : ""}
             </div>
           </div>
         </form>`;
@@ -7426,7 +7471,7 @@
           ${trackingStudentTable(course, entry, entry, "trackingEditStudentRows", false)}
           <div class="full" style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="submit" class="primary">Änderungen speichern</button>
-            <button type="button" class="round-image-button" id="deleteTrackingDetailsEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png" alt=""></button>
+            <button type="button" class="round-image-button" id="deleteTrackingDetailsEntryBtn" title="Eintrag löschen" aria-label="Eintrag löschen"><img class="button-art" src="button-delete.png?v=ui2" alt=""></button>
           </div>
         </form>`;
       }
@@ -7773,7 +7818,7 @@
               <span class="muted">${formatDate(item.date)}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.allCourses ? " · alle Klassen" : ""}${item.note ? ` · ${escapeHtml(item.note)}` : ""}${item.reminder === "immediate" ? " · Erinnerung ab sofort" : item.reminder === "due" ? " · Erinnerung ab Termintag" : ""}</span>
             </button>
             <button type="button" class="round-image-button coursebook-delete-event" data-delete-calendar-event="${escapeHtml(item.id)}" title="Termin löschen" aria-label="Termin löschen">
-              <img class="button-art" src="button-delete.png" alt="">
+              <img class="button-art" src="button-delete.png?v=ui2" alt="">
             </button>
           </div>
         `).join("");
@@ -7802,7 +7847,7 @@
               <header class="section-header-action compact-entry-header">
                 <span>${escapeHtml(coursebookTileLabels.importantDates)}</span>
                 <button type="button" class="round-image-button compact-add-entry" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
-                  <img class="button-art" src="button-add.png" alt="">
+                  <img class="button-art" src="button-add.png?v=ui2" alt="">
                 </button>
               </header>
               <div class="inside data-list">
@@ -7815,7 +7860,7 @@
               <header class="section-header-action compact-entry-header">
                 <span>${escapeHtml(coursebookTileLabels.notes)}</span>
                 <button type="button" class="round-image-button compact-add-entry" id="newCoursebookNoteBtn" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">
-                  <img class="button-art" src="button-add.png" alt="">
+                  <img class="button-art" src="button-add.png?v=ui2" alt="">
                 </button>
               </header>
               <div class="inside data-list">
@@ -7826,7 +7871,7 @@
                       ${note.date ? `<span class="muted">${formatDate(note.date)}</span>` : ""}
                     </button>
                     <button type="button" class="round-image-button coursebook-delete-event" data-delete-coursebook-note="${escapeHtml(note.id)}" title="Notiz löschen" aria-label="Notiz löschen">
-                      <img class="button-art" src="button-delete.png" alt="">
+                      <img class="button-art" src="button-delete.png?v=ui2" alt="">
                     </button>
                   </div>`).join("") || '<span class="muted">Keine Notizen.</span>'}
               </div>
@@ -7984,7 +8029,7 @@
                   ${rows || `<div class="empty-state">Alles erledigt.</div>`}
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button type="button" class="round-image-button" id="deleteChecklistBtn" title="Checkliste löschen" aria-label="Checkliste löschen"><img class="button-art" src="button-delete.png" alt=""></button>
+                  <button type="button" class="round-image-button" id="deleteChecklistBtn" title="Checkliste löschen" aria-label="Checkliste löschen"><img class="button-art" src="button-delete.png?v=ui2" alt=""></button>
                 </div>
               </div>
             </section>
@@ -7997,7 +8042,7 @@
               <header class="section-header-action">
                 <span>Checklisten</span>
                 <button type="button" class="round-image-button panel-add-button" id="newChecklistBtn" title="Checkliste hinzufügen" aria-label="Checkliste hinzufügen">
-                  <img class="button-art" src="button-add.png" alt="">
+                  <img class="button-art" src="button-add.png?v=ui2" alt="">
                 </button>
               </header>
               <div class="inside stack">
@@ -8344,7 +8389,7 @@
                 <header class="section-header-action compact-entry-header">
                   <span>Bemerkungen</span>
                   <button type="button" class="round-image-button compact-add-entry" id="addRemarkBtn" title="Bemerkung hinzufügen" aria-label="Bemerkung hinzufügen">
-                    <img class="button-art" src="button-add.png" alt="">
+                    <img class="button-art" src="button-add.png?v=ui2" alt="">
                   </button>
                 </header>
                 <div class="inside">
