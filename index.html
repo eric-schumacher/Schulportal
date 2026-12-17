@@ -7569,7 +7569,7 @@
         `).join("");
         const eventRows = calendarEventsForCourse(course).map((item) => `
           <div class="coursebook-event-row">
-            <button type="button" class="compact-line" data-open-calendar-event="${escapeHtml(item.id)}">
+            <button type="button" class="compact-line" data-edit-coursebook-event="${escapeHtml(item.id)}" title="Termin bearbeiten" aria-label="Termin bearbeiten: ${escapeHtml(item.title)}">
               <strong>${escapeHtml(item.title)}</strong>
               <span class="muted">${formatDate(item.date)}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.allCourses ? " · alle Klassen" : ""}${item.note ? ` · ${escapeHtml(item.note)}` : ""}${item.reminder === "immediate" ? " · Erinnerung ab sofort" : item.reminder === "due" ? " · Erinnerung ab Termintag" : ""}</span>
             </button>
@@ -10689,10 +10689,10 @@
           return;
         }
 
-        const calendarEventButton = event.target.closest("[data-open-calendar-event]");
-        if (calendarEventButton) {
-          const calendarEvent = (state.calendarEvents || []).find((item) => item.id === calendarEventButton.dataset.openCalendarEvent);
-          if (calendarEvent) openCalendarView(calendarEvent.date, calendarEvent.id);
+        const editCoursebookEvent = event.target.closest("[data-edit-coursebook-event]");
+        if (editCoursebookEvent) {
+          const eventId = editCoursebookEvent.dataset.editCoursebookEvent;
+          if ((state.calendarEvents || []).some((item) => item.id === eventId)) openCalendarEventModal(eventId);
           return;
         }
       });
