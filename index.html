@@ -2219,9 +2219,8 @@
       box-sizing: border-box;
     }
 
-    .coursebook-note {
-      min-height: 240px;
-    }
+    .coursebook-note-editor { min-height: 135px; resize: vertical; }
+    .coursebook-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
     .coursebook-card header {
       cursor: grab;
@@ -2263,14 +2262,17 @@
       border-left: 5px solid var(--gold);
     }
 
-    .coursebook-card[data-coursebook-card="importantDates"] header {
+    .coursebook-card > .coursebook-entry-header {
       position: relative;
       padding-inline-end: 54px;
+    }
+
+    .coursebook-card[data-coursebook-card="importantDates"] header {
       background: var(--pastel-header);
       border-left: 5px solid var(--accent-strong);
     }
 
-    button.coursebook-add-date {
+    button.coursebook-add-entry {
       position: absolute;
       inset-block: 0;
       inset-inline-end: 8px;
@@ -2283,7 +2285,7 @@
       place-items: center;
     }
 
-    button.coursebook-add-date .button-art {
+    button.coursebook-add-entry .button-art {
       width: 30px;
       height: 30px;
     }
@@ -4542,6 +4544,19 @@
     </section>
   </div>
 
+  <div id="coursebookNoteModal" class="modal-backdrop hidden">
+    <section class="modal important-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="coursebookNoteHeading">
+      <header>
+        <span id="coursebookNoteHeading">Neue Notiz</span>
+        <button type="button" class="icon" data-close-coursebook-note aria-label="Schließen">x</button>
+      </header>
+      <form class="inside stack" id="coursebookNoteForm">
+        <label>Notiz<textarea class="coursebook-note-editor" id="coursebookNoteText" required></textarea></label>
+        <div><button type="submit" class="primary">Notiz speichern</button></div>
+      </form>
+    </section>
+  </div>
+
   <div id="importantDateModal" class="modal-backdrop hidden">
     <section class="modal important-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="importantDateHeading">
       <header>
@@ -5241,10 +5256,20 @@
         };
       }
 
+      function normalizeCoursebookNotes(entries, legacyText) {
+        const notes = (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+          const text = normalizeText(entry?.text);
+          return text ? [{ id: normalizeText(entry.id) || uid("note"), text, date: normalizeText(entry.date) }] : [];
+        });
+        const oldNote = normalizeText(legacyText);
+        if (oldNote) notes.unshift({ id: uid("note"), text: oldNote, date: "" });
+        return notes;
+      }
+
       function makeGroupBook(group, notes = "") {
         return {
           group,
-          notes,
+          noteEntries: normalizeCoursebookNotes([], notes),
           cardOrder: ["checklists", "notes", "birthdays", "importantDates"],
           attachments: [],
           studentSheet: {
@@ -5934,7 +5959,8 @@
         data.groupBooks = data.groupBooks.filter(Boolean);
         data.groupBooks.forEach((book) => {
           book.group = normalizeText(book.group || "");
-          book.notes ||= "";
+          book.noteEntries = normalizeCoursebookNotes(book.noteEntries, book.notes);
+          delete book.notes;
           book.attachments = Array.isArray(book.attachments)
             ? book.attachments.filter((item) => item && item.id && item.data)
             : [];
@@ -7630,6 +7656,31 @@
           .sort((a, b) => a.date.localeCompare(b.date));
       }
 
+      function openCoursebookNoteForm(noteId = "") {
+        const course = currentCourse();
+        if (!course) return;
+        const note = currentGroupBook(course).noteEntries.find((entry) => entry.id === noteId);
+        if (noteId && !note) return;
+        const form = $("#coursebookNoteForm");
+        form.dataset.courseId = course.id;
+        form.dataset.noteId = note?.id || "";
+        $("#coursebookNoteHeading").textContent = note ? "Notiz bearbeiten" : "Neue Notiz";
+        $("#coursebookNoteText").value = note?.text || "";
+        $("#coursebookNoteModal").classList.remove("hidden");
+        $("#coursebookNoteText").focus();
+      }
+
+      function closeCoursebookNoteForm() {
+        const form = $("#coursebookNoteForm");
+        const noteId = form.dataset.noteId;
+        $("#coursebookNoteModal").classList.add("hidden");
+        form.reset();
+        form.dataset.noteId = "";
+        form.dataset.courseId = "";
+        const item = noteId && $$("[data-edit-coursebook-note]").find((button) => button.dataset.editCoursebookNote === noteId);
+        (item || $("#newCoursebookNoteBtn"))?.focus();
+      }
+
       function openImportantDateForm() {
         $("#importantDateForm").reset();
         $("#importantDateDay").value = importantDateToday();
@@ -7746,9 +7797,9 @@
           `,
           importantDates: `
             <section class="plain-section coursebook-card" data-coursebook-card="importantDates" draggable="true">
-              <header class="section-header-action">
+              <header class="section-header-action coursebook-entry-header">
                 <span>${escapeHtml(coursebookTileLabels.importantDates)}</span>
-                <button type="button" class="round-image-button coursebook-add-date" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
+                <button type="button" class="round-image-button coursebook-add-entry" id="newImportantDateBtn" aria-label="Wichtigen Termin hinzufügen" title="Wichtigen Termin hinzufügen">
                   <img class="button-art" src="button-add.png" alt="">
                 </button>
               </header>
@@ -7759,12 +7810,23 @@
           `,
           notes: `
             <section class="plain-section coursebook-card" data-coursebook-card="notes" draggable="true">
-              <header>Notizen</header>
-              <div class="inside">
-                <label>
-                  Eigene Notizen für ${escapeHtml(course.group || guessCourseGroup(course.name))}
-                  <textarea class="coursebook-note" id="coursebookNotes">${escapeHtml(book.notes || "")}</textarea>
-                </label>
+              <header class="section-header-action coursebook-entry-header">
+                <span>${escapeHtml(coursebookTileLabels.notes)}</span>
+                <button type="button" class="round-image-button coursebook-add-entry" id="newCoursebookNoteBtn" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">
+                  <img class="button-art" src="button-add.png" alt="">
+                </button>
+              </header>
+              <div class="inside data-list">
+                ${book.noteEntries.map((note) => `
+                  <div class="coursebook-event-row">
+                    <button type="button" class="compact-line" data-edit-coursebook-note="${escapeHtml(note.id)}" title="Notiz bearbeiten">
+                      <strong class="coursebook-note-text">${escapeHtml(note.text)}</strong>
+                      ${note.date ? `<span class="muted">${formatDate(note.date)}</span>` : ""}
+                    </button>
+                    <button type="button" class="round-image-button coursebook-delete-event" data-delete-coursebook-note="${escapeHtml(note.id)}" title="Notiz löschen" aria-label="Notiz löschen">
+                      <img class="button-art" src="button-delete.png" alt="">
+                    </button>
+                  </div>`).join("") || '<span class="muted">Keine Notizen.</span>'}
               </div>
             </section>
           `
@@ -10626,6 +10688,32 @@
       });
 
       document.addEventListener("click", (event) => {
+        if (event.target.closest("#newCoursebookNoteBtn")) {
+          openCoursebookNoteForm();
+          return;
+        }
+        if (event.target.closest("[data-close-coursebook-note]")) {
+          closeCoursebookNoteForm();
+          return;
+        }
+        const editCoursebookNote = event.target.closest("[data-edit-coursebook-note]");
+        if (editCoursebookNote) {
+          openCoursebookNoteForm(editCoursebookNote.dataset.editCoursebookNote);
+          return;
+        }
+        const deleteCoursebookNote = event.target.closest("[data-delete-coursebook-note]");
+        if (deleteCoursebookNote) {
+          const course = currentCourse();
+          if (!course) return;
+          const book = currentGroupBook(course);
+          const id = deleteCoursebookNote.dataset.deleteCoursebookNote;
+          if (!book.noteEntries.some((note) => note.id === id) || !confirm("Diese Notiz löschen?")) return;
+          book.noteEntries = book.noteEntries.filter((note) => note.id !== id);
+          save();
+          renderCoursebook(course);
+          $("#newCoursebookNoteBtn")?.focus();
+          return;
+        }
         if (event.target.closest("#newImportantDateBtn")) {
           openImportantDateForm();
           return;
@@ -10894,7 +10982,27 @@
         closeImportantDateForm();
       });
 
+      $("#coursebookNoteForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const course = currentCourse();
+        const { courseId, noteId } = event.currentTarget.dataset;
+        const text = normalizeText($("#coursebookNoteText").value);
+        if (!course || course.id !== courseId || !text) return;
+        const book = currentGroupBook(course);
+        if (noteId) {
+          const existing = book.noteEntries.find((note) => note.id === noteId);
+          if (!existing) return;
+          existing.text = text;
+        } else {
+          book.noteEntries.unshift({ id: uid("note"), text, date: todayIso() });
+        }
+        save();
+        renderCoursebook(course);
+        closeCoursebookNoteForm();
+      });
+
       for (const [id, close] of [
+        ["coursebookNoteModal", closeCoursebookNoteForm],
         ["importantDateModal", closeImportantDateForm],
         ["importantReminderModal", closeImportantReminders]
       ]) {
@@ -11603,12 +11711,6 @@
           const student = currentStudent();
           if (!student) return;
           student.notes = event.target.value;
-          save();
-        }
-
-        if (event.target.id === "coursebookNotes") {
-          const book = currentGroupBook();
-          book.notes = event.target.value;
           save();
         }
       });
