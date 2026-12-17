@@ -4634,6 +4634,22 @@
           <div><button type="button" id="submitSettingsPatternBtn">Muster übernehmen</button></div>
         </div>
         <p id="appSettingsStatus" class="muted" role="status"></p>
+        <form class="stack" id="backupScheduleForm">
+          <label>Automatische Sicherungen
+            <select id="backupScheduleSelect">
+              <option value="tue-thu">Dienstags und donnerstags</option>
+              <option value="daily">Täglich</option>
+              <option value="every-2">Alle 2 Tage</option>
+              <option value="every-3">Alle 3 Tage</option>
+              <option value="weekly">Wöchentlich</option>
+              <option value="fortnightly">Alle 2 Wochen</option>
+              <option value="off">Aus</option>
+            </select>
+          </label>
+          <p class="muted">Automatische Sicherungen laufen nur, wenn das Schulportal geöffnet ist.</p>
+          <div><button type="submit" class="primary">Rhythmus speichern</button></div>
+          <p class="muted" id="backupScheduleStatus" role="status"></p>
+        </form>
       </div>
     </section>
   </div>
@@ -4734,6 +4750,7 @@
       const BACKUP_DB_NAME = "notenbuch-auto-backup";
       const BACKUP_HANDLE_KEY = "daily-backup-file";
       const BACKUP_LAST_DATE_KEY = "notenbuch-last-auto-backup-date";
+      const BACKUP_SCHEDULE_KEY = "schulportal-backup-schedule";
       const WHEEL_POINTER_ANGLE = 0;
       const LOCK_PATTERNS = new Set(["0-4-8-6", "0-4-8-7-6"]);
       const DEVICE_LOCK_PATTERN_KEY = "schulportal-device-lock-pattern-v1";
@@ -5032,8 +5049,22 @@
         });
         $("#openAppSettingsBtn").addEventListener("click", () => {
           $("#appSettingsStatus").textContent = "";
+          $("#backupScheduleSelect").value = readBackupSchedule();
+          $("#backupScheduleStatus").textContent = "";
           $("#appSettingsModal").classList.remove("hidden");
           $("#changeLockPatternBtn").focus();
+        });
+        $("#backupScheduleForm").addEventListener("submit", (event) => {
+          event.preventDefault();
+          const status = $("#backupScheduleStatus");
+          try {
+            localStorage.setItem(BACKUP_SCHEDULE_KEY, $("#backupScheduleSelect").value);
+            status.textContent = "Sicherungsrhythmus gespeichert.";
+            updateBackupButtonStatus();
+            runAutomaticScheduledBackup();
+          } catch {
+            status.textContent = "Der Sicherungsrhythmus konnte nicht gespeichert werden.";
+          }
         });
         $("#closeAppSettingsBtn").addEventListener("click", () => closeAppSettings());
         $("#changeLockPatternBtn").addEventListener("click", beginLockPatternChange);
@@ -5130,6 +5161,7 @@
           if (Date.now() - lastActivityAt >= AUTO_LOCK_MS) lockAppAutomatically();
           else resetAutoLockTimer();
           showImportantRemindersOnOpen();
+          runAutomaticScheduledBackup();
         });
         screen.addEventListener("click", () => {
           if (screen.classList.contains("pattern-visible")) return;
@@ -8905,7 +8937,7 @@
         const writable = await handle.createWritable();
         await writable.write(new Blob([backupPayload()], { type: "application/json" }));
         await writable.close();
-        localStorage.setItem(BACKUP_LAST_DATE_KEY, todayIso());
+        localStorage.setItem(BACKUP_LAST_DATE_KEY, importantDateToday());
         updateBackupButtonStatus();
       }
 
@@ -8919,10 +8951,11 @@
 
       async function configureAutomaticBackup() {
         if (!("showSaveFilePicker" in window)) {
-          download(`notenbuch_sicherung_${todayIso()}.json`, backupPayload());
-          localStorage.setItem(BACKUP_LAST_DATE_KEY, todayIso());
+          const today = importantDateToday();
+          download(`notenbuch_sicherung_${today}.json`, backupPayload());
+          localStorage.setItem(BACKUP_LAST_DATE_KEY, today);
           updateBackupButtonStatus();
-          alert("Die heutige Sicherung wurde heruntergeladen. Auf iPad/iPhone wird künftig dienstags und donnerstags automatisch eine neue Sicherung mit Datum ausgelöst.");
+          alert("Die heutige Sicherung wurde heruntergeladen.");
           return;
         }
         try {
@@ -8937,57 +8970,94 @@
           const permission = await backupPermission(handle, true);
           if (permission !== "granted") throw new Error("Der Speicherort wurde nicht freigegeben.");
           await writeBackupFile(handle);
-          alert("Die automatische Sicherung ist eingerichtet. Dienstags und donnerstags wird diese Datei beim ersten Öffnen der App ohne Nachfrage überschrieben.");
+          const schedule = readBackupSchedule();
+          alert(schedule === "off"
+            ? "Die Sicherung wurde gespeichert. Automatische Sicherungen sind ausgeschaltet."
+            : `Die Sicherung wurde gespeichert. Automatischer Rhythmus: ${backupSchedules[schedule].label}.`);
         } catch (error) {
           if (error?.name !== "AbortError") alert(error.message || "Die automatische Sicherung konnte nicht eingerichtet werden.");
         }
       }
 
-      function isScheduledBackupDay(date = new Date()) {
-        return date.getDay() === 2 || date.getDay() === 4;
+      const backupSchedules = {
+        "tue-thu": { label: "dienstags und donnerstags" },
+        daily: { label: "täglich", days: 1 },
+        "every-2": { label: "alle 2 Tage", days: 2 },
+        "every-3": { label: "alle 3 Tage", days: 3 },
+        weekly: { label: "wöchentlich", days: 7 },
+        fortnightly: { label: "alle 2 Wochen", days: 14 },
+        off: { label: "aus" }
+      };
+
+      function readBackupSchedule() {
+        try {
+          const value = localStorage.getItem(BACKUP_SCHEDULE_KEY);
+          return Object.hasOwn(backupSchedules, value) ? value : "tue-thu";
+        } catch {
+          return "off";
+        }
       }
 
+      function isAutomaticBackupDue(schedule, today, previousDate) {
+        if (schedule === "off" || today === previousDate) return false;
+        const day = Date.parse(`${today}T00:00:00Z`);
+        if (!Number.isFinite(day)) return false;
+        if (schedule === "tue-thu") return [2, 4].includes(new Date(day).getUTCDay());
+        const last = Date.parse(`${previousDate}T00:00:00Z`);
+        return !Number.isFinite(last) || day - last >= backupSchedules[schedule].days * 86400000;
+      }
+
+      let automaticBackupInProgress = false;
+
       async function runAutomaticScheduledBackup() {
-        if (!isScheduledBackupDay()) return;
-        if (localStorage.getItem(BACKUP_LAST_DATE_KEY) === todayIso()) return;
-        if (!("showSaveFilePicker" in window)) {
-          download(`notenbuch_sicherung_${todayIso()}.json`, backupPayload());
-          localStorage.setItem(BACKUP_LAST_DATE_KEY, todayIso());
-          updateBackupButtonStatus();
-          return;
-        }
+        if (document.hidden || automaticBackupInProgress) return;
+        automaticBackupInProgress = true;
         try {
+          const isDue = () => isAutomaticBackupDue(
+            readBackupSchedule(), importantDateToday(), localStorage.getItem(BACKUP_LAST_DATE_KEY)
+          );
+          if (!isDue()) return;
+          if (!("showSaveFilePicker" in window)) {
+            const today = importantDateToday();
+            download(`notenbuch_sicherung_${today}.json`, backupPayload());
+            localStorage.setItem(BACKUP_LAST_DATE_KEY, today);
+            updateBackupButtonStatus();
+            return;
+          }
           const handle = await storedBackupHandle();
           if (!handle || await backupPermission(handle, false) !== "granted") {
             updateBackupButtonStatus();
             return;
           }
-          await writeBackupFile(handle);
+          if (!document.hidden && isDue()) await writeBackupFile(handle);
         } catch {
           updateBackupButtonStatus();
+        } finally {
+          automaticBackupInProgress = false;
         }
       }
 
       async function updateBackupButtonStatus() {
         const button = $("#exportBtn");
         if (!button) return;
-        const lastDate = localStorage.getItem(BACKUP_LAST_DATE_KEY);
         const storageSummary = await deviceStorageSummary();
-        if (!("showSaveFilePicker" in window)) {
-          button.title = `Automatischer Download dienstags und donnerstags aktiv${lastDate ? ` · zuletzt ${formatDate(lastDate)}` : ""}${storageSummary}`;
-          button.setAttribute("aria-label", button.title);
-          return;
-        }
-        let configured = false;
+        let configured = !("showSaveFilePicker" in window);
+        let lastDate = "";
         try {
-          const handle = await storedBackupHandle();
-          configured = Boolean(handle && await backupPermission(handle, false) === "granted");
-        } catch {
-          configured = false;
-        }
-        button.title = configured
-          ? `Automatische Sicherung dienstags und donnerstags aktiv${lastDate ? ` · zuletzt ${formatDate(lastDate)}` : ""}${storageSummary}`
-          : `Automatische Sicherung für Dienstag und Donnerstag einrichten${storageSummary}`;
+          lastDate = localStorage.getItem(BACKUP_LAST_DATE_KEY);
+          if (!configured) {
+            const handle = await storedBackupHandle();
+            configured = Boolean(handle && await backupPermission(handle, false) === "granted");
+          }
+        } catch {}
+        const schedule = readBackupSchedule();
+        const label = backupSchedules[schedule].label;
+        const status = schedule === "off"
+          ? "Automatische Sicherungen ausgeschaltet"
+          : configured
+            ? `Automatische Sicherung ${label} aktiv`
+            : `Automatische Sicherung einrichten (${label})`;
+        button.title = `Sicherung speichern · ${status}${lastDate ? ` · zuletzt ${formatDate(lastDate)}` : ""}${storageSummary}`;
         button.setAttribute("aria-label", button.title);
       }
 
