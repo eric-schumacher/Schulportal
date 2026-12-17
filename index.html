@@ -522,19 +522,20 @@
     }
 
     .settings-button-art {
-      width: 82%;
-      height: 82%;
-      display: grid;
-      place-items: center;
+      width: 100%;
+      height: 100%;
+      display: block;
       box-sizing: border-box;
-      border: 2px solid #b7c0c8;
+      border: 2px solid #fff;
       border-radius: 50%;
       color: #fff;
-      background: radial-gradient(circle at 34% 25%, #adb7bf, #667480 54%, #3c4651);
-      box-shadow: inset 0 2px 6px #ffffff66, inset 0 -4px 7px #26323b66, 0 3px 6px #26323b44;
+      background:
+        linear-gradient(155deg, #ffffff35 0 42%, transparent 43%),
+        radial-gradient(circle at 34% 25%, #aeb8bf, #667480 52%, #414b56);
+      box-shadow: inset 0 0 0 1px #cbd4da, inset 0 -3px 6px #26323b66, 0 2px 3px #26323b44;
       pointer-events: none;
     }
-    .settings-button-art svg { width: 55%; height: 55%; }
+    .top-icon-button .settings-button-art > svg { display: block; width: 100%; height: 100%; }
     .settings-pattern-grid {
       --pattern-size: min(250px, 67vw, 48dvh);
       --lock-visible-height: 100dvh;
@@ -3905,10 +3906,13 @@
           <img class="button-art" src="button-download.png" alt="">
         </button>
         <button type="button" class="top-icon-button image-button" id="openAppSettingsBtn" title="Einstellungen" aria-label="Einstellungen">
-          <span class="settings-button-art">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-              <path d="M10 2h4l.6 2.7 2 .9 2.4-1.5 2.8 2.8-1.5 2.4.9 2 2.8.7v4l-2.8.6-.9 2 1.5 2.4-2.8 2.8-2.4-1.5-2 .9-.6 2.8h-4l-.6-2.8-2-.9L5 23.8 2.2 21l1.5-2.4-.9-2L0 16v-4l2.8-.7.9-2L2.2 6.9 5 4.1l2.4 1.5 2-.9z" transform="translate(2 0) scale(.83)"/>
-              <circle cx="12" cy="11.6" r="3.1"/>
+          <span class="settings-button-art" aria-hidden="true">
+            <svg viewBox="0 0 56 56">
+              <g transform="translate(14 7) scale(1.17)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <path d="M10 2h4l.6 2.7 2 .9 2.4-1.5 2.8 2.8-1.5 2.4.9 2 2.8.7v4l-2.8.6-.9 2 1.5 2.4-2.8 2.8-2.4-1.5-2 .9-.6 2.8h-4l-.6-2.8-2-.9L5 23.8 2.2 21l1.5-2.4-.9-2L0 16v-4l2.8-.7.9-2L2.2 6.9 5 4.1l2.4 1.5 2-.9z" transform="translate(2 0) scale(.83)"/>
+                <circle cx="12" cy="11.6" r="3.1"/>
+              </g>
+              <text x="28" y="46.5" text-anchor="middle" fill="currentColor" font-family="Arial, sans-serif" font-size="7" font-weight="700" textLength="45" lengthAdjust="spacingAndGlyphs">EINSTELLUNGEN</text>
             </svg>
           </span>
         </button>
