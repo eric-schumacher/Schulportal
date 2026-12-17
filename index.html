@@ -2257,6 +2257,12 @@
       border-left: 5px solid var(--green);
     }
 
+    .coursebook-checklist-title,
+    .coursebook-card[data-coursebook-card="birthdays"] .student-list-identity-first,
+    .coursebook-card[data-coursebook-card="birthdays"] .student-list-identity-last {
+      font-weight: 400;
+    }
+
     .coursebook-card[data-coursebook-card="birthdays"] header {
       background: var(--pastel-header);
       border-left: 5px solid var(--gold);
@@ -7807,7 +7813,7 @@
         }).join("");
         const checklistRows = openGroupChecklists(course).map((item) => `
           <button type="button" class="compact-line" data-open-checklist="${escapeHtml(item.list.id)}" data-open-checklist-course="${escapeHtml(item.course.id)}">
-            <strong>${escapeHtml(item.list.title)}</strong>
+            <span class="coursebook-checklist-title">${escapeHtml(item.list.title)}</span>
             <span class="muted">${escapeHtml(item.course.name)} · ${item.open} offen</span>
           </button>
         `).join("");
