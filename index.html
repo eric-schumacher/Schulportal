@@ -2249,7 +2249,7 @@
       border-left: 5px solid var(--gold);
     }
 
-    .coursebook-card[data-coursebook-card="events"] header {
+    .coursebook-card[data-coursebook-card="importantDates"] header {
       background: var(--pastel-header);
       border-left: 5px solid var(--accent-strong);
     }
@@ -4369,6 +4369,11 @@
           <input type="checkbox" id="calendarEventAllCourses">
           Für alle Klassen anzeigen
         </label>
+        <label class="full">Erinnerung<select id="calendarEventReminder">
+            <option value="due">Ab dem Termintag erinnern</option>
+            <option value="immediate">Ab sofort bei jedem Öffnen erinnern</option>
+            <option value="none">Nur anzeigen, ohne Erinnerung</option>
+          </select></label>
         <label class="full">
           Notiz
           <textarea id="calendarEventNote" placeholder="kurze Erinnerung oder Ort"></textarea>
@@ -4392,10 +4397,11 @@
       <form class="inside stack" id="importantDateForm">
         <label>Termin<input id="importantDateTitle" required maxlength="200" autocomplete="off"></label>
         <label>Datum<input id="importantDateDay" type="date" required></label>
-        <label class="checkbox-row">
-          <input id="importantDateImmediate" type="checkbox">
-          Ab sofort bei jedem Öffnen erinnern
-        </label>
+        <label>Erinnerung<select id="importantDateReminder">
+            <option value="due">Ab dem Termintag erinnern</option>
+            <option value="immediate">Ab sofort bei jedem Öffnen erinnern</option>
+            <option value="none">Nur anzeigen, ohne Erinnerung</option>
+          </select></label>
         <div><button type="submit" class="primary">Termin speichern</button></div>
       </form>
     </section>
@@ -4987,8 +4993,7 @@
         return {
           group,
           notes,
-          cardOrder: ["checklists", "notes", "birthdays", "importantDates", "events"],
-          importantDates: [],
+          cardOrder: ["checklists", "notes", "birthdays", "importantDates"],
           attachments: [],
           studentSheet: {
             columns: [
@@ -5562,7 +5567,8 @@
             note: normalizeText(event.note || ""),
             courseId: event.allCourses ? "" : normalizeText(event.courseId || ""),
             allCourses: event.allCourses === true || event.courseId === "__all",
-            created: event.created || todayIso()
+            created: event.created || todayIso(),
+            reminder: normalizeEventReminder(event.reminder)
           }))
           .filter((event) => event.title && /^\d{4}-\d{2}-\d{2}$/.test(event.date));
         data.courses.forEach((course) => {
@@ -5737,12 +5743,14 @@
             ? book.studentSheet.cells
             : {};
           const legacyDefaultOrder = ["birthdays", "events", "checklists", "notes"];
-          const defaultOrder = ["checklists", "notes", "birthdays", "importantDates", "events"];
-          book.importantDates = normalizeImportantDates(book.importantDates);
-          const savedOrder = Array.isArray(book.cardOrder) ? book.cardOrder.filter((key) => defaultOrder.includes(key)) : [];
+          const defaultOrder = ["checklists", "notes", "birthdays", "importantDates"];
+          const savedOrder = Array.isArray(book.cardOrder) ? book.cardOrder.filter((key) => key === "events" || defaultOrder.includes(key)) : [];
           const usesLegacyDefault = savedOrder.length === legacyDefaultOrder.length
             && legacyDefaultOrder.every((key, index) => savedOrder[index] === key);
-          book.cardOrder = usesLegacyDefault ? [...defaultOrder] : savedOrder;
+          const hasImportantDatesCard = savedOrder.includes("importantDates");
+          book.cardOrder = usesLegacyDefault ? [...defaultOrder] : [...new Set(savedOrder
+            .filter((key) => key !== "events" || !hasImportantDatesCard)
+            .map((key) => key === "events" ? "importantDates" : key))];
           defaultOrder.forEach((key) => {
             if (key !== "importantDates" && !book.cardOrder.includes(key)) book.cardOrder.push(key);
           });
@@ -5751,6 +5759,7 @@
             book.cardOrder.splice(index + 1, 0, "importantDates");
           }
         });
+        migrateImportantDates(data);
         data.groupBooks = data.groupBooks.filter((book) => book && knownGroups.has(normalizeText(book.group).toLowerCase()));
         knownGroups.forEach((key) => {
           if (!data.groupBooks.some((book) => normalizeText(book.group).toLowerCase() === key)) {
@@ -6548,11 +6557,12 @@
 
       function calendarEventsForCourse(course) {
         const ids = calendarCourseIdsForGroup(course);
-        const today = todayIso();
-        return [...(state.calendarEvents || [])]
-          .filter((event) => (event.allCourses || ids.has(event.courseId)) && event.date >= today)
-          .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99:99").localeCompare(b.time || "99:99"))
-          .slice(0, 8);
+        const today = importantDateToday();
+        return (state.calendarEvents || [])
+          .filter((event) => event.allCourses || !event.courseId || ids.has(event.courseId))
+          .sort((a, b) => Number(a.date < today) - Number(b.date < today)
+            || (a.date < today ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
+            || (a.time || "99:99").localeCompare(b.time || "99:99"));
       }
 
       function nextBirthdayInfo(birthdate) {
@@ -6801,7 +6811,8 @@
         $("#calendarEventDate").value = event?.date || date || todayIso();
         $("#calendarEventTime").value = event?.time || "";
         $("#calendarEventNote").value = event?.note || "";
-        populateCalendarCourseSelect(event?.courseId || state.selectedCourseId || "");
+        populateCalendarCourseSelect(event ? event.courseId : state.selectedCourseId || "");
+        $("#calendarEventReminder").value = normalizeEventReminder(event?.reminder);
         $("#calendarEventAllCourses").checked = event?.allCourses === true;
         syncCalendarAllCoursesFields();
         $("#deleteCalendarEventBtn").classList.toggle("hidden", !event);
@@ -6825,6 +6836,7 @@
           courseId: $("#calendarEventAllCourses").checked ? "" : ($("#calendarEventCourse").value || ""),
           allCourses: $("#calendarEventAllCourses").checked,
           note: normalizeText($("#calendarEventNote").value),
+          reminder: normalizeEventReminder($("#calendarEventReminder").value),
           created: todayIso()
         };
         const existing = state.calendarEvents.find((event) => event.id === id);
@@ -6846,6 +6858,7 @@
         renderCalendarBadge();
         if (view.tab === "coursebook" && currentCourse()) renderCoursebook(currentCourse());
         closeCalendarEventModal();
+        if (!$("#importantReminderModal").classList.contains("hidden")) renderImportantReminders();
       }
 
       function openTimetable() {
@@ -7453,22 +7466,33 @@
         return `${year}-${month}-${day}`;
       }
 
-      function normalizeImportantDates(entries) {
-        if (!Array.isArray(entries)) return [];
-        return entries.filter((entry) => entry && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && normalizeText(entry.title))
-          .map((entry) => ({
-            id: normalizeText(entry.id) || uid("importantDate"),
-            date: entry.date,
-            title: normalizeText(entry.title),
-            immediate: entry.immediate === true
-          }))
-          .sort((a, b) => a.date.localeCompare(b.date));
+      function normalizeEventReminder(value) {
+        return value === "due" || value === "immediate" ? value : "none";
       }
 
-      function dueImportantDates(books, today) {
-        return books.flatMap((book) => (book.importantDates || [])
-          .filter((entry) => entry.immediate || entry.date <= today)
-          .map((entry) => ({ ...entry, group: book.group })))
+      function migrateImportantDates(data) {
+        const ids = new Set(data.calendarEvents.map((event) => event.id));
+        for (const book of data.groupBooks) {
+          if (!Array.isArray(book?.importantDates)) continue;
+          const course = data.courses.find((item) => groupKey(item) === normalizeText(book.group).toLowerCase());
+          for (const entry of book.importantDates) {
+            const title = normalizeText(entry?.title);
+            if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) continue;
+            const id = normalizeText(entry.id) || uid("cal");
+            if (ids.has(id)) continue;
+            ids.add(id);
+            data.calendarEvents.push({
+              id, title, date: entry.date, time: "", note: "",
+              courseId: course?.id || "", allCourses: false, created: entry.date,
+              reminder: entry.immediate === true ? "immediate" : "due"
+            });
+          }
+          delete book.importantDates;
+        }
+      }
+
+      function dueImportantDates(events, today) {
+        return events.filter((event) => event.reminder === "immediate" || (event.reminder === "due" && event.date <= today))
           .sort((a, b) => a.date.localeCompare(b.date));
       }
 
@@ -7489,7 +7513,7 @@
       }
 
       function renderImportantReminders() {
-        const reminders = dueImportantDates(state.groupBooks, importantDateToday());
+        const reminders = dueImportantDates(state.calendarEvents || [], importantDateToday());
         if (!reminders.length) {
           closeImportantReminders();
           return;
@@ -7497,9 +7521,9 @@
         $("#importantReminderList").innerHTML = reminders.map((entry) => `
           <div class="important-reminder-row">
             <strong>${escapeHtml(entry.title)}</strong>
-            <span class="muted">${formatDate(entry.date)} · ${escapeHtml(entry.group)}</span>
+            <span class="muted">${formatDate(entry.date)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ""}${calendarEventScopeLabel(entry) ? ` · ${escapeHtml(calendarEventScopeLabel(entry))}` : ""}</span>
             <div class="important-reminder-actions">
-              <button type="button" data-delete-important-date="${escapeHtml(entry.id)}" data-important-date-group="${escapeHtml(entry.group)}">Termin löschen</button>
+              <button type="button" data-delete-important-date="${escapeHtml(entry.id)}">Termin löschen</button>
             </div>
           </div>`).join("");
         $("#importantReminderModal").classList.remove("hidden");
@@ -7547,7 +7571,7 @@
           <div class="coursebook-event-row">
             <button type="button" class="compact-line" data-open-calendar-event="${escapeHtml(item.id)}">
               <strong>${escapeHtml(item.title)}</strong>
-              <span class="muted">${formatDate(item.date)}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.allCourses ? " · alle Klassen" : ""}${item.note ? ` · ${escapeHtml(item.note)}` : ""}</span>
+              <span class="muted">${formatDate(item.date)}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.allCourses ? " · alle Klassen" : ""}${item.note ? ` · ${escapeHtml(item.note)}` : ""}${item.reminder === "immediate" ? " · Erinnerung ab sofort" : item.reminder === "due" ? " · Erinnerung ab Termintag" : ""}</span>
             </button>
             <button type="button" class="round-image-button coursebook-delete-event" data-delete-calendar-event="${escapeHtml(item.id)}" title="Termin löschen" aria-label="Termin löschen">
               <img class="button-art" src="button-delete.png" alt="">
@@ -7585,27 +7609,10 @@
                 </button>
               </header>
               <div class="inside data-list">
-                ${book.importantDates.map((entry) => `
-                  <div class="coursebook-event-row">
-                    <div class="compact-line">
-                      <strong>${escapeHtml(entry.title)}</strong>
-                      <span class="muted">${formatDate(entry.date)}${entry.immediate ? " · Erinnerung ab sofort" : ""}</span>
-                    </div>
-                    <button type="button" class="round-image-button coursebook-delete-event" data-delete-important-date="${escapeHtml(entry.id)}" data-important-date-group="${escapeHtml(book.group)}" title="Termin löschen" aria-label="Termin löschen">
-                      <img class="button-art" src="button-delete.png" alt="">
-                    </button>
-                  </div>`).join("") || '<span class="muted">Keine wichtigen Termine.</span>'}
+                ${eventRows || '<span class="muted">Keine wichtigen Termine.</span>'}
               </div>
             </section>
           `,
-          events: eventRows ? `
-            <section class="plain-section coursebook-card" data-coursebook-card="events" draggable="true">
-              <header>Termine</header>
-              <div class="inside data-list">
-                ${eventRows}
-              </div>
-            </section>
-          ` : "",
           notes: `
             <section class="plain-section coursebook-card" data-coursebook-card="notes" draggable="true">
               <header>Notizen</header>
@@ -10459,13 +10466,7 @@
         }
         const deleteImportantDate = event.target.closest("[data-delete-important-date]");
         if (deleteImportantDate) {
-          const book = state.groupBooks.find((item) => item.group === deleteImportantDate.dataset.importantDateGroup);
-          const id = deleteImportantDate.dataset.deleteImportantDate;
-          if (!book?.importantDates.some((entry) => entry.id === id)) return;
-          book.importantDates = book.importantDates.filter((entry) => entry.id !== id);
-          save();
-          if (!view.homeOnly && view.tab === "coursebook" && currentCourse()) renderCoursebook(currentCourse());
-          if (!$("#importantReminderModal").classList.contains("hidden")) renderImportantReminders();
+          deleteCalendarEvent(deleteImportantDate.dataset.deleteImportantDate);
           return;
         }
         const courseMenuButton = event.target.closest("[data-open-course-menu]");
@@ -10707,11 +10708,14 @@
         const title = normalizeText($("#importantDateTitle").value);
         const date = $("#importantDateDay").value;
         if (!course || !title || !date) return;
-        const book = currentGroupBook(course);
-        book.importantDates = normalizeImportantDates([...(book.importantDates || []), {
-          id: uid("importantDate"), title, date, immediate: $("#importantDateImmediate").checked
-        }]);
+        state.calendarEvents ||= [];
+        state.calendarEvents.push({
+          id: uid("cal"), title, date, courseId: course.id, allCourses: false,
+          time: "", note: "", created: importantDateToday(),
+          reminder: normalizeEventReminder($("#importantDateReminder").value)
+        });
         save();
+        renderCalendarBadge();
         renderCoursebook(course);
         closeImportantDateForm();
       });
